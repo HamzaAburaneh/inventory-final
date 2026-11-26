@@ -79,19 +79,16 @@ export async function createGroup(user, name) {
 	const trimmed = (name || '').trim();
 	if (!trimmed) throw new Error('Group name is required');
 
-	// Reserve the group id and invite code first, then create the group document
-	// with its code already set. The owner isn't a member yet at this point, and
-	// the rules only allow updating a group once you're its owner-member — so a
-	// separate update() here would be denied. Writing the code inline avoids it.
+	// Rules only allow an invite code for a group whose doc already exists and is
+	// owned by the caller, and only allow updating a group once you're its
+	// owner-member. So: create the group, add the owner member, then reserve the
+	// code and write it onto the group.
 	const groupRef = doc(collection(db, 'groups'));
 	const groupId = groupRef.id;
-
-	const inviteCode = await reserveCode(groupId, user.uid);
 
 	await setDoc(groupRef, {
 		name: trimmed,
 		ownerId: user.uid,
-		inviteCode,
 		createdAt: serverTimestamp()
 	});
 
@@ -100,6 +97,9 @@ export async function createGroup(user, name) {
 		...memberIdentity(user),
 		joinedAt: serverTimestamp()
 	});
+
+	const inviteCode = await reserveCode(groupId, user.uid);
+	await updateDoc(groupRef, { inviteCode });
 
 	await setDoc(
 		doc(db, 'userProfiles', user.uid),

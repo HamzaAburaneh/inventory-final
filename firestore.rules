@@ -35,11 +35,16 @@ service cloud.firestore {
     }
 
     // Invite-code lookup. A code is a secret bearer token; any signed-in user
-    // may read one to resolve its group when joining. Created alongside a group
-    // by its owner; only the group owner may rotate (delete) it.
+    // may read one BY EXACT ID to resolve its group when joining. Listing is
+    // denied so codes can't be enumerated. Only the owner of the target group
+    // may create a code for it (the group doc must already exist); only the
+    // group owner may rotate (delete) it.
     match /inviteCodes/{code} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.ownerId == request.auth.uid;
       allow delete: if isSignedIn() && isOwner(resource.data.groupId);
       allow update: if false;
     }
