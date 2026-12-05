@@ -47,7 +47,7 @@ async function postToPredictionsApi(payload) {
 			'Content-Type': 'application/json',
 			Authorization: `Bearer ${idToken}`
 		},
-		body: JSON.stringify({ transactions, items, ...payload })
+		body: JSON.stringify({ transactions, items, groupId, ...payload })
 	});
 	if (!response.ok) {
 		throw new Error('Failed to fetch stock predictions');
