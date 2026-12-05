@@ -2,7 +2,7 @@
 paths:
   - "src/lib/stock*.js"
   - "src/lib/items*.js"
-  - "src/stores/items*.js"
+  - "src/stores/itemStore*.js"
   - "src/scripts/stock-locations.js"
   - "src/routes/manageItems/**"
   - "src/routes/manageTransactions/**"

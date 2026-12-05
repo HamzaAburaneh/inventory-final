@@ -31,11 +31,8 @@ fits every future customer.
 ### Current implementation versus planned work
 
 Document implemented behavior accurately. Product direction is not permission to add
-features incidentally, and planned fields must not be described as existing.
-
-Vendor loans are never deleted.
-
-Broader event configuration and SaaS capabilities are future work.
+features incidentally, and planned fields must not be described as existing. Broader event
+configuration and SaaS capabilities are future work.
 
 ## Area rules
 
@@ -52,12 +49,10 @@ with matching files; other agents must read the relevant one before changing tha
 
 - **SvelteKit 2 + Svelte 5**, with `compilerOptions.runes: true`. Use `$state`,
   `$derived`, `$effect`, and `$props`; no `export let` or `$:` reactive statements.
-- **JavaScript + JSDoc**, not TypeScript. Shared typedefs live in `src/types.js`.
+- **JavaScript + JSDoc**, not TypeScript.
 - **Predictions:** deterministic CNE calendar/cross-year baselines and ARIMA, with an
   optional OpenRouter AI layer. AI failures must preserve the deterministic fallback.
   Retain ARIMA's existing import compatibility and fallback handling.
-- **UI:** Chart.js, Three.js, sweetalert2, and shared theme variables. Only light/dark
-  are reachable through the UI theme toggle.
 - `src/scripts/stock-locations.js` (stock maintenance) is dry-run by default and needs admin
   credentials.
 - The item store keeps one catalog listener per account/group across pages; `loadItems`
@@ -100,6 +95,7 @@ sync) and reloads; the stock-action queue is kept.
 - Oversized removals/transfers fail without stock or ledger writes. Never clamp.
   No-op actions have deduplication receipts but no phantom ledger rows.
 - Metadata edits cannot change total/maps, storage family, revision or aliases.
+- Vendor loans are never deleted.
 - Treat historical transactions as audit records. Do not silently rewrite them or
   reclassify ambiguous movements. The existing ledger does not fully distinguish booth
   issues, internal transfers, corrections, and other removals.
@@ -113,8 +109,7 @@ sync) and reloads; the stock-action queue is kept.
 - Preserve auth/group initialization, route guards, subscription cleanup, and group
   isolation. Client-side membership caches are hints, not authorization.
 - Use notificationStore or existing sweetalert2/dialog patterns, never `alert()`.
-- Stay in the stack; avoid unrelated rewrites or new frameworks. Targeted improvements
-  to `Navbar.svelte` and `ThreeScene.svelte` are allowed when relevant to the request.
+- Stay in the stack; avoid unrelated rewrites or new frameworks.
 - Never commit `.env` or hardcode Firebase/OpenRouter keys. Never add `Co-Authored-By`
   trailers or other AI attribution to commit messages.
 - Do not put mockups/scratch files in `static/`, which is publicly served.
@@ -123,12 +118,9 @@ sync) and reloads; the stock-action queue is kept.
 
 ## Design and previews
 
-Previews are opt-in: enter the preview-selection workflow only when the user explicitly
-asks, including by writing `/make_a_preview` in their message. This is a conversational
-trigger, not a claim that an installed slash command exists. Ordinary UI change requests
-do not require a preview or selection round.
-
-When requested, follow the `design-preview` skill.
+Previews are opt-in: only when the user explicitly asks (including by writing
+`/make_a_preview`, which is not an installed slash command), follow the `design-preview`
+skill. Ordinary UI change requests do not need a preview or selection round.
 
 All UI work must support light/dark and desktop/mobile. Use theme variables or
 theme-scoped definitions for backgrounds, text, borders, shadows, focus/hover/active/
@@ -136,9 +128,8 @@ disabled states, placeholders, autofill, scrollbars, SVGs, and charts. No cross-
 leaks or browser defaults that conflict with the theme. Palette values belong in the
 theme system, not hardcoded into components.
 
-Before changing the section pager or landing-page integration, explicitly read
-`.claude/rules/section-pager.md`; do not assume every agent auto-loads it. Verify historical
-design documents against current code; `HOMEPAGE_REDESIGN_PROMPT.md` describes an older design.
+Verify historical design documents against current code; `HOMEPAGE_REDESIGN_PROMPT.md`
+describes an older design.
 
 ## Verification and delivery
 
@@ -176,8 +167,7 @@ was verified and any checks that could not be completed.
   covers the cached app shell, not inventory mutation synchronization.
 - Firestore caching supports reads. Stock actions never send speculative absolute
   writes or ledger rows into its automatic offline write queue.
-- Old installations may still have cached absolute writes. Synchronize and retire
-  those clients before deployment/migration; never discard work by clearing persistence.
+- Never discard unsynced work by clearing persistence.
 - Emulator tests use `firebase.stock-tests.json`, project `demo-stocksense`, Auth on
   localhost:9099 and Firestore on localhost:8088. Set `STOCK_EMULATOR_TESTS=1` and run
   Playwright with `playwright.stock.config.js`. Fixtures never use production credentials.
