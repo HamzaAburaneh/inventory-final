@@ -76,6 +76,16 @@ export function getStorageTypeIcon(storageType) {
 }
 
 /**
+ * Booth colors end up inside inline `style` attributes, so only a plain hex
+ * color is ever used; anything else becomes a neutral grey.
+ * @param {unknown} color - Stored color
+ * @returns {string} A safe hex color
+ */
+export function safeBoothColor(color) {
+	return typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#374151';
+}
+
+/**
  * Resolve a booth id to its chip style.
  * @param {string} boothId - The raw booth id as stored on an item (NOT the
  *   formatted display label — see formatBooths).
@@ -88,7 +98,7 @@ export function getStorageTypeIcon(storageType) {
 export function getBoothStyle(boothId, boothsById = {}) {
 	const booth = boothsById[boothId];
 	return booth
-		? { backgroundColor: booth.color, color: '#FFFFFF' }
+		? { backgroundColor: safeBoothColor(booth.color), color: '#FFFFFF' }
 		: { backgroundColor: '#374151', color: '#E5E7EB' };
 }
 
