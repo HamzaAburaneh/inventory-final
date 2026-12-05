@@ -1,6 +1,5 @@
 import {
 	collection,
-	deleteDoc,
 	doc,
 	getDoc,
 	getDocs,
@@ -16,14 +15,14 @@ import { db } from '../firebase';
  * @typedef {import('../types').GroupMember} GroupMember
  */
 
-// Invite codes are a user-facing bearer token, so keep them short but
-// unambiguous: no O/0/I/1 to avoid transcription mistakes.
+// Invite codes are a bearer token that any signed-in user can look up, so they
+// are long enough not to be guessed (80 bits), and unambiguous: no O/0/I/1.
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const CODE_LENGTH = 6;
+const CODE_LENGTH = 16;
 
 /**
  * Generate a random, unambiguous invite code.
- * @returns {string} A 6-character uppercase code.
+ * @returns {string} A 16-character uppercase code.
  */
 function generateCode() {
 	const bytes = new Uint32Array(CODE_LENGTH);
@@ -126,12 +125,19 @@ export async function joinGroupByCode(user, code) {
 	if (!codeSnap.exists()) throw new Error('That invite code is not valid');
 	const { groupId } = codeSnap.data();
 
-	await setDoc(doc(db, 'groups', groupId, 'members', user.uid), {
-		role: 'member',
-		inviteCode: normalized,
-		...memberIdentity(user),
-		joinedAt: serverTimestamp()
-	});
+	try {
+		await setDoc(doc(db, 'groups', groupId, 'members', user.uid), {
+			role: 'member',
+			inviteCode: normalized,
+			...memberIdentity(user),
+			joinedAt: serverTimestamp()
+		});
+	} catch (error) {
+		// Rules admit only the group's current code, so a replaced one lands here.
+		if (error?.code === 'permission-denied')
+			throw new Error('That invite code is not valid', { cause: error });
+		throw error;
+	}
 
 	await setDoc(
 		doc(db, 'userProfiles', user.uid),
@@ -178,13 +184,20 @@ export async function listMembers(groupId) {
 }
 
 /**
- * Remove a member from a group (owner only, enforced by rules).
+ * Remove a member (owner only, enforced by rules) and replace the invite code in
+ * the same batch, so the code they know cannot let them back in.
+ * @param {import('firebase/auth').User} user - The signed-in owner.
  * @param {string} groupId - The group id.
  * @param {string} uid - The member to remove.
- * @returns {Promise<void>}
+ * @returns {Promise<string>} The new invite code.
  */
-export async function removeMember(groupId, uid) {
-	await deleteDoc(doc(db, 'groups', groupId, 'members', uid));
+export async function removeMember(user, groupId, uid) {
+	const inviteCode = await reserveCode(groupId, user.uid);
+	const batch = writeBatch(db);
+	batch.delete(doc(db, 'groups', groupId, 'members', uid));
+	batch.update(doc(db, 'groups', groupId), { inviteCode });
+	await batch.commit();
+	return inviteCode;
 }
 
 /**
@@ -205,18 +218,15 @@ export async function leaveGroup(user, groupId) {
 }
 
 /**
- * Rotate a group's invite code: reserve a new one, point the group at it, and
- * delete the old code so it stops working (owner only).
+ * Rotate a group's invite code (owner only). Rules admit only the code stored on
+ * the group, so pointing the group at a new one revokes every earlier code. Old
+ * code docs are kept so their ids can never be claimed by another group.
  * @param {import('firebase/auth').User} user - The signed-in owner.
  * @param {string} groupId - The group id.
- * @param {string} [oldCode] - The current code to revoke, if known.
  * @returns {Promise<string>} The new invite code.
  */
-export async function regenerateInviteCode(user, groupId, oldCode) {
+export async function regenerateInviteCode(user, groupId) {
 	const inviteCode = await reserveCode(groupId, user.uid);
 	await updateDoc(doc(db, 'groups', groupId), { inviteCode });
-	if (oldCode && oldCode !== inviteCode) {
-		await deleteDoc(doc(db, 'inviteCodes', oldCode)).catch(() => {});
-	}
 	return inviteCode;
 }
