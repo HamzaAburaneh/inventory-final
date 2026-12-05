@@ -150,8 +150,17 @@ Inventory lives under `groups/{gid}/items` and `groups/{gid}/transactions`, alon
 `inviteCodes/{code}` supports joining. Preserve these paths and access boundaries.
 New inventory operations must stay within the active group.
 
-The prediction API does not read Firestore. The authenticated client reads group data
-and posts it with a Firebase ID token; the server verifies the token and computes results.
+The prediction API does not read inventory from Firestore. The authenticated client reads
+group data and posts it with a Firebase ID token; the server verifies the token and computes
+results. Registration is open, so `predictionRequest.js` caps size, history window (800 days)
+and per-user rate. Paid AI calls also require the caller's group ID in the server variable
+`AI_ALLOWED_GROUP_IDS` and a member row there (read with the caller's token); otherwise the
+deterministic result returns labelled "AI unavailable".
+
+Invite codes are 16 characters. Rules admit only the code currently on the group doc; code
+docs are never deleted. Removing a member replaces the code in the same batch. Booth colors
+must be `#rrggbb`. Explicit sign-out clears the Firestore cache (only after pending writes
+sync) and reloads; the stock-action queue is kept.
 Normal prediction and backtest modes must agree on demand handling.
 
 ## Inventory correctness and history
