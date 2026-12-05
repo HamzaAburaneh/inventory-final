@@ -12,6 +12,25 @@ paths:
 
 # Forecasting and history
 
+## Demand
+
+- Forecast demand means stock issued to booths, not sales or customer consumption.
+- Historical freezer-to-fridge moves were recorded as a removal from one item and an
+  addition to a duplicate. They are not demand, and combining those histories can overstate
+  it. Equal removals/additions for a product within five minutes, in either order, are
+  transfer candidates for review, not proof.
+- The ledger does not fully distinguish booth issues, internal transfers, corrections and
+  other removals.
+- Client entry time (`timestamp`) differs from authoritative `syncedAt`; legacy rows may lack
+  event/audit fields.
+- Don't assume the CNE calendar fits every future event.
+
+## Predictions
+
+Predictions are deterministic CNE calendar/cross-year baselines and ARIMA, with an optional
+OpenRouter AI layer. AI failures must preserve the deterministic fallback. Keep ARIMA's
+import compatibility and fallback handling.
+
 ## Predictions API
 
 The prediction API does not read inventory from Firestore. The authenticated client reads

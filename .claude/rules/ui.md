@@ -12,6 +12,14 @@ paths:
 
 # UI behaviour
 
+All UI work must support light/dark and desktop/mobile. Use theme variables or theme-scoped
+definitions for backgrounds, text, borders, shadows, interaction states, placeholders,
+autofill, scrollbars, SVGs and charts, with no cross-theme leaks or clashing browser
+defaults. Palette values belong in the theme system, not in components.
+
+Design previews are opt-in: only when the user explicitly asks, follow the `design-preview`
+skill.
+
 Nothing expands or shrinks with a jump. When building or changing anything that grows
 or collapses (modals, panels, cards, lists, inline messages), use the technique in
 `src/lib/resizeMotion.js`: content that appears or disappears gets `transition:reveal`

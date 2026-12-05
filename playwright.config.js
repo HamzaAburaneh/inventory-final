@@ -5,7 +5,7 @@ import { devices } from '@playwright/test';
  * browser that reports wheel deltas in lines (`deltaMode === 1`), and snapping
  * during a programmatic smooth scroll differs across engines — so the suite
  * declares all three. Everyday commands stay on Chromium:
- *   npm run test:integration    Chromium only (this is what the pre-push hook runs)
+ *   npm run test:integration    Chromium only (run by hand; not in a git hook)
  *   npm run test:cross-browser  Firefox + WebKit, needs a one-time
  *                               `npx playwright install firefox webkit`
  * A bare `npx playwright test` runs all three and is the slow path — prefer the

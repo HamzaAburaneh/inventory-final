@@ -7,6 +7,11 @@ paths:
 
 # Vendor balances
 
+Lending to and borrowing from other vendors is separate from our own stock: fries lent to
+Compound are owed back to us, and cheese curds borrowed from Dwight are owed to Dwight.
+Settlement may be product or cash. These obligations are neither stock on hand nor issues to
+our booths.
+
 Vendor balances v1 is implemented at `/vendorBalances`: one loan per product lent or
 borrowed, linked to an inventory item (stock moves) or a free-text product (no stock).
 Returns move stock; cash settles whole units at the unit price captured with the loan

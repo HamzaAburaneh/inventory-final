@@ -16,3 +16,6 @@ from the sign of the current gesture (never from a signed accumulator that can m
 opposite-direction deltas), re-arm gesture state on direction flips, and pick targets as
 "next snap point strictly above/below the current scroll position" — keep this logic in
 `sectionPager.js`, not inline in the page.
+
+After a change, run `sectionPager.test.js` and `home-scroll.test.js`; the user does the
+wheel/trackpad/touch/keyboard check.

@@ -2,11 +2,17 @@
 paths:
   - "src/lib/stock*.js"
   - "src/lib/items*.js"
-  - "src/stores/items*.js"
+  - "src/stores/itemStore*.js"
   - "src/scripts/stock-locations.js"
   - "src/routes/manageItems/**"
   - "src/routes/manageTransactions/**"
   - "firestore.rules"
+  - "src/service-worker.js"
+  - "tests/stock*"
+  - "tests/firestore*"
+  - "tests/offline*"
+  - "playwright.stock.config.js"
+  - "firebase.stock-tests.json"
 ---
 
 # Stock locations and offline actions
@@ -38,3 +44,30 @@ balances with pending actions separately. Use a current browser with IndexedDB/W
   work. Retry reuses the ID; cancellation checks the server receipt and cannot undo
   an already-applied action. A refreshed confirmation creates a new ID in the original
   queue position; later absolute actions retain their own conflict checks.
+
+## Validation
+
+- Canonical balances are nonnegative safe integers and sum to `count`. Invalid maps or total
+  mismatches block stock mutation. Legacy case/whitespace/fridge/dry aliases normalize
+  without a write.
+- `previousCount/newCount` describe item totals. Reset-all is per-item atomic, not a global
+  transaction. No-op actions get deduplication receipts but no ledger rows.
+- Metadata edits cannot change totals/maps, storage family, revision or aliases. New stock
+  fields need updated guards and item-store handling, not just database writes.
+- Low-stock status compares the combined stock across locations with the item's single
+  threshold; per-location thresholds are not requested.
+- Order draft lines are keyed by item ID; deletion or merging must consider them.
+- The item store keeps one catalog listener per account/group across pages; `loadItems`
+  reuses it rather than reloading.
+- `src/scripts/stock-locations.js` (maintenance) is dry-run by default and needs admin
+  credentials.
+
+## Offline and testing
+
+- Firestore caching supports reads. Stock actions never send speculative absolute writes or
+  ledger rows into its automatic offline write queue.
+- The service worker registers only in production builds, so test offline behavior with a
+  build and preview. `tests/offline-pwa.test.js` covers the cached app shell, not stock sync.
+- Emulator tests use `firebase.stock-tests.json`, project `demo-stocksense`, Auth on
+  localhost:9099 and Firestore on localhost:8088. Set `STOCK_EMULATOR_TESTS=1` and run
+  Playwright with `playwright.stock.config.js`. Never use production credentials.
