@@ -58,22 +58,44 @@ export function round2(n) {
  * @returns {{date: string, qty: number}[]} Zero-filled dated series; empty when end < start
  */
 export function buildDailySeries(transactions, itemId, start, end) {
-	if (startOfDay(end).getTime() < startOfDay(start).getTime()) return [];
-	const byDay = new Map();
-	for (const t of preprocessStockHistory(transactions)) {
-		if (t.itemId !== itemId || t.type !== 'remove') continue;
+	const byDay = bucketDemand(preprocessStockHistory(transactions)).get(itemId);
+	return zeroFill(byDay, start, end);
+}
+
+/**
+ * Removal quantities per item and Toronto day, in one pass over the ledger.
+ * @param {Transaction[]} transactions - Already preprocessed ledger rows
+ * @returns {Map<string, Map<string, number>>} itemId → day key → quantity
+ */
+function bucketDemand(transactions) {
+	const byItem = new Map();
+	for (const t of transactions) {
+		if (t.type !== 'remove') continue;
 		const qty = Math.max(0, (Number(t.previousCount) || 0) - (Number(t.newCount) || 0));
-		// Bucket the observed instant in Toronto time; the zero-fill loop below
-		// keys constructed local-midnight days with toDayKey — both yield the
-		// same YYYY-MM-DD for a given calendar day, so they line up.
+		// Bucket the observed instant in Toronto time; zeroFill keys constructed
+		// local-midnight days with toDayKey — both yield the same YYYY-MM-DD for a
+		// given calendar day, so they line up.
 		const key = torontoDayKey(t.timestamp);
+		let byDay = byItem.get(t.itemId);
+		if (!byDay) byItem.set(t.itemId, (byDay = new Map()));
 		byDay.set(key, (byDay.get(key) || 0) + qty);
 	}
+	return byItem;
+}
+
+/**
+ * @param {Map<string, number> | undefined} byDay - One item's demand by day
+ * @param {Date} start - First day (inclusive)
+ * @param {Date} end - Last day (inclusive)
+ * @returns {{date: string, qty: number}[]} Zero-filled series
+ */
+function zeroFill(byDay, start, end) {
+	if (startOfDay(end).getTime() < startOfDay(start).getTime()) return [];
 	const series = [];
 	const total = daysBetween(start, end) + 1;
 	for (let i = 0; i < total; i++) {
 		const key = toDayKey(addDays(start, i));
-		series.push({ date: key, qty: byDay.get(key) || 0 });
+		series.push({ date: key, qty: byDay?.get(key) || 0 });
 	}
 	return series;
 }
@@ -209,14 +231,17 @@ export function buildForecastContext(transactions, items, forecastDays, now = ne
 	const historyEnd = addDays(window.forecastDates[0], -1);
 	const forecastDayKeys = window.forecastDates.map(toDayKey);
 
+	const demand = bucketDemand(transactions);
+	const anchors = priorRuns.map(fairAnchorForRun);
 	const perItem = new Map();
 	for (const item of items) {
-		const currentSeries = buildDailySeries(transactions, item.id, window.fairStart, historyEnd);
+		const byDay = demand.get(item.id);
+		const currentSeries = zeroFill(byDay, window.fairStart, historyEnd);
 		const priorAligned = [];
 		let priorYears = 0;
-		for (const run of priorRuns) {
-			const anchor = fairAnchorForRun(run);
-			const series = buildDailySeries(transactions, item.id, anchor.start, anchor.end);
+		// An item with no demand at all has nothing to align.
+		for (const anchor of byDay ? anchors : []) {
+			const series = zeroFill(byDay, anchor.start, anchor.end);
 			if (series.some((e) => e.qty > 0)) {
 				priorAligned.push(alignSeriesByFairDay(series, anchor.start));
 				priorYears++;

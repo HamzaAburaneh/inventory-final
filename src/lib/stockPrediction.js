@@ -29,6 +29,8 @@ try {
 function groupTransactionsByItem(transactions) {
 	/** @type {Object.<string, ItemSales[]>} */
 	const itemSales = {};
+	// `${itemId}` → day time → entry, so grouping stays linear in the ledger size.
+	const entries = new Map();
 
 	transactions.forEach((transaction) => {
 		const itemId = transaction.itemId;
@@ -39,9 +41,9 @@ function groupTransactionsByItem(transactions) {
 			itemSales[itemId] = [];
 		}
 
-		const existingEntry = itemSales[itemId].find(
-			(entry) => entry.date.getTime() === date.getTime()
-		);
+		let byDay = entries.get(itemId);
+		if (!byDay) entries.set(itemId, (byDay = new Map()));
+		const existingEntry = byDay.get(date.getTime());
 		// Only removals count as demand — 'add' transactions are restocks, not
 		// sales, so they contribute 0 (the date entry is still created so
 		// restock-only items produce a zero-demand series instead of nothing).
@@ -53,7 +55,9 @@ function groupTransactionsByItem(transactions) {
 		if (existingEntry) {
 			existingEntry.sales += change;
 		} else {
-			itemSales[itemId].push({ date, sales: change });
+			const entry = { date, sales: change };
+			itemSales[itemId].push(entry);
+			byDay.set(date.getTime(), entry);
 		}
 	});
 
