@@ -1,6 +1,6 @@
 <script>
 	import { Chart, registerables } from 'chart.js';
-		import { fairWindowForYear } from '../../lib/cneCalendar.js';
+	import { fairWindowForYear } from '../../lib/cneCalendar.js';
 	import { getAnalyticsForRange } from '../../lib/transactionAnalysis';
 	import { notificationStore } from '../../stores/notificationStore';
 	import { onMount } from 'svelte';

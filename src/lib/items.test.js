@@ -2,19 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	enqueue: vi.fn(async (action) => ({ status: 'queued', ...action })),
 	getDocs: vi.fn(),
-	updateDoc: vi.fn()
+	updateDoc: vi.fn(),
+	onSnapshot: vi.fn(),
+	pending: []
 }));
 vi.mock('../firebase', () => ({ db: {} }));
 vi.mock('./stockActionQueue', () => ({
 	enqueueStockAction: mocks.enqueue,
-	getPendingStockActions: async () => []
+	getPendingStockActions: async () => mocks.pending
 }));
 vi.mock('firebase/firestore', () => ({
 	collection: (_db, ...path) => ({ path: path.join('/') }),
 	doc: (...args) => ({ id: 'new-id', path: args.filter((x) => typeof x === 'string').join('/') }),
 	getDocs: mocks.getDocs,
 	updateDoc: mocks.updateDoc,
-	onSnapshot: vi.fn()
+	onSnapshot: mocks.onSnapshot
 }));
 import {
 	adjustItemCount,
@@ -23,13 +25,19 @@ import {
 	addItemWithTransaction,
 	deleteItemWithTransaction,
 	resetAllItemCounts,
-	updateItemFields
+	updateItemFields,
+	getItems,
+	subscribeToItems
 } from './items';
 import { setActiveGroupId } from './activeGroup';
 beforeEach(() => {
 	vi.clearAllMocks();
+	vi.restoreAllMocks();
 	setActiveGroupId('test-group');
 	mocks.getDocs.mockResolvedValue({ docs: [] });
+	mocks.updateDoc.mockResolvedValue(undefined);
+	mocks.pending = [];
+	mocks.enqueue.mockImplementation(async (action) => ({ status: 'queued', ...action }));
 });
 describe('stock mutation entry points', () => {
 	it('passes deltas and explicit location to durable queue without an absolute stock write', async () => {
@@ -116,5 +124,235 @@ describe('stock mutation entry points', () => {
 			expect.objectContaining({ path: 'groups/test-group/items/fries' }),
 			{ name: 'New fries' }
 		);
+	});
+});
+
+const row = (id, data) => ({ id, data: () => data });
+
+describe('catalog reads', () => {
+	it('getItems reads the active group items and keeps doc ids', async () => {
+		mocks.getDocs.mockResolvedValue({ docs: [row('a', { name: 'A', count: 2 })] });
+		expect(await getItems()).toEqual([{ id: 'a', name: 'A', count: 2 }]);
+		expect(mocks.getDocs).toHaveBeenCalledWith({ path: 'groups/test-group/items' });
+	});
+	it('getItems returns [] for an empty catalog', async () => {
+		expect(await getItems()).toEqual([]);
+	});
+	it('getItems surfaces read failures', async () => {
+		mocks.getDocs.mockRejectedValue(
+			Object.assign(new Error('denied'), { code: 'permission-denied' })
+		);
+		await expect(getItems()).rejects.toMatchObject({ code: 'permission-denied' });
+	});
+	it('refuses to read with no active group', async () => {
+		setActiveGroupId(null);
+		await expect(getItems()).rejects.toThrow();
+		expect(mocks.getDocs).not.toHaveBeenCalled();
+	});
+});
+
+describe('subscribeToItems', () => {
+	it('listens to the active group and maps each snapshot to items', () => {
+		const stop = vi.fn();
+		mocks.onSnapshot.mockReturnValue(stop);
+		const seen = [];
+		const unsubscribe = subscribeToItems((items) => seen.push(items));
+		expect(mocks.onSnapshot.mock.calls[0][0]).toEqual({ path: 'groups/test-group/items' });
+		const emit = mocks.onSnapshot.mock.calls[0][1];
+		emit({ docs: [row('a', { name: 'A' }), row('b', { name: 'B' })] });
+		emit({ docs: [row('a', { name: 'A2' }), row('b', { name: 'B' })] });
+		expect(seen).toEqual([
+			[
+				{ id: 'a', name: 'A' },
+				{ id: 'b', name: 'B' }
+			],
+			[
+				{ id: 'a', name: 'A2' },
+				{ id: 'b', name: 'B' }
+			]
+		]);
+		// Each snapshot replaces the list, so a new doc never appears twice
+		// (TESTING.md finding #1, each_key_duplicate).
+		emit({ docs: [row('a', {}), row('b', {}), row('c', {})] });
+		expect(seen.at(-1).map((item) => item.id)).toEqual(['a', 'b', 'c']);
+		unsubscribe();
+		expect(stop).toHaveBeenCalledTimes(1);
+	});
+	it('forwards listener errors', () => {
+		const onError = vi.fn();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		subscribeToItems(() => {}, onError);
+		const error = Object.assign(new Error('denied'), { code: 'permission-denied' });
+		mocks.onSnapshot.mock.calls[0][2](error);
+		expect(onError).toHaveBeenCalledWith(error);
+	});
+	it('does not subscribe with no active group', () => {
+		setActiveGroupId(null);
+		expect(() => subscribeToItems(() => {})).toThrow();
+		expect(mocks.onSnapshot).not.toHaveBeenCalled();
+	});
+});
+
+describe('stock entry validation', () => {
+	it.each([
+		['NaN', Number.NaN],
+		['a fraction', 1.5],
+		['Infinity', Number.POSITIVE_INFINITY],
+		['an unsafe integer', Number.MAX_SAFE_INTEGER + 2]
+	])('adjust rejects %s before queueing', async (_label, delta) => {
+		await expect(adjustItemCount('fries', delta, 'user', 'Freezer')).rejects.toThrow();
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+	});
+	it('adjust passes negative deltas through as deltas', async () => {
+		await adjustItemCount('fries', -3, 'user', 'Freezer');
+		expect(mocks.enqueue.mock.calls[0][0]).toMatchObject({ kind: 'adjust', delta: -3 });
+	});
+	it.each([-1, 1.5, Number.NaN, 'abc'])('set rejects %s before queueing', async (count) => {
+		await expect(setItemCount('fries', count, 'user', 'Freezer')).rejects.toThrow();
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+	});
+	it.each([-2, 0.5, 'two'])('transfer rejects quantity %s before queueing', async (quantity) => {
+		await expect(
+			transferItemStock('fries', 'Freezer', 'Refrigerator', quantity, 'user')
+		).rejects.toThrow();
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+	});
+	it('transfer queues the locations and quantity, never a balance', async () => {
+		await transferItemStock('fries', 'Freezer', 'Refrigerator', 4, 'user');
+		const queued = mocks.enqueue.mock.calls[0][0];
+		expect(queued).toEqual({
+			itemId: 'fries',
+			kind: 'transfer',
+			fromLocation: 'Freezer',
+			toLocation: 'Refrigerator',
+			quantity: 4,
+			user: 'user'
+		});
+		expect(queued).not.toHaveProperty('count');
+		expect(queued).not.toHaveProperty('stockByStorage');
+	});
+	it('surfaces a queue failure instead of swallowing it', async () => {
+		mocks.enqueue.mockRejectedValue(new Error('Sign in before changing stock.'));
+		await expect(adjustItemCount('fries', 1, 'user', 'Freezer')).rejects.toThrow('Sign in');
+	});
+});
+
+describe('addItemWithTransaction', () => {
+	const base = { name: 'Curds', count: 0, storageType: 'Freezer' };
+	it('trims the name and fills metadata defaults', async () => {
+		await addItemWithTransaction({ ...base, name: '  Curds  ' }, 'user');
+		expect(mocks.enqueue.mock.calls[0][0]).toMatchObject({
+			itemId: 'new-id',
+			kind: 'create',
+			user: 'user',
+			item: { name: 'Curds', barcode: '', lowCount: 0, cost: 0, booths: [], count: 0 }
+		});
+	});
+	it.each(['', '   ', undefined, null])(
+		'rejects the empty name %j before reading',
+		async (name) => {
+			await expect(addItemWithTransaction({ ...base, name }, 'user')).rejects.toThrow('item name');
+			expect(mocks.getDocs).not.toHaveBeenCalled();
+			expect(mocks.enqueue).not.toHaveBeenCalled();
+		}
+	);
+	it.each([-1, Number.NaN, 'abc', Number.POSITIVE_INFINITY])('rejects cost %s', async (cost) => {
+		await expect(addItemWithTransaction({ ...base, cost }, 'user')).rejects.toThrow('cost');
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+	});
+	it('keeps decimal costs (money) but refuses decimal low-stock thresholds', async () => {
+		await addItemWithTransaction({ ...base, cost: 12.5 }, 'user');
+		expect(mocks.enqueue.mock.calls[0][0].item.cost).toBe(12.5);
+		await expect(
+			addItemWithTransaction({ ...base, name: 'B', lowCount: 1.5 }, 'user')
+		).rejects.toThrow();
+	});
+	it('rejects negative opening stock', async () => {
+		await expect(
+			addItemWithTransaction({ ...base, count: -1, stockByStorage: { Freezer: -1 } }, 'user')
+		).rejects.toThrow();
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+	});
+	it('surfaces a failed duplicate-name read and queues nothing', async () => {
+		mocks.getDocs.mockRejectedValue(new Error('offline'));
+		await expect(addItemWithTransaction(base, 'user')).rejects.toThrow('offline');
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+	});
+	it('checks duplicates in the active group only', async () => {
+		await addItemWithTransaction(base, 'user');
+		expect(mocks.getDocs).toHaveBeenCalledWith({ path: 'groups/test-group/items' });
+	});
+});
+
+describe('resetAllItemCounts', () => {
+	it('resets every stocked item to zero through the queue', async () => {
+		mocks.getDocs.mockResolvedValue({
+			docs: [row('a', { name: 'A', count: 2 }), row('b', { name: 'B', count: 5 })]
+		});
+		const outcome = await resetAllItemCounts('user');
+		expect(mocks.enqueue.mock.calls.map(([a]) => [a.itemId, a.kind, a.quantity])).toEqual([
+			['a', 'reset', 0],
+			['b', 'reset', 0]
+		]);
+		expect(outcome.status).toBe('queued');
+	});
+	it('reports applied when every reset was applied', async () => {
+		mocks.getDocs.mockResolvedValue({ docs: [row('a', { name: 'A', count: 2 })] });
+		mocks.enqueue.mockResolvedValue({ status: 'applied' });
+		expect((await resetAllItemCounts('user')).status).toBe('applied');
+	});
+	it('includes items still waiting to be created offline', async () => {
+		mocks.pending = [{ kind: 'create', itemId: 'new', item: { name: 'New', count: 3 } }];
+		await resetAllItemCounts('user');
+		expect(mocks.enqueue.mock.calls.map(([a]) => a.itemId)).toEqual(['new']);
+	});
+	it('also resets a zero item that still has a pending action', async () => {
+		mocks.getDocs.mockResolvedValue({ docs: [row('z', { name: 'Z', count: 0 })] });
+		mocks.pending = [{ kind: 'adjust', itemId: 'z', delta: 4 }];
+		await resetAllItemCounts('user');
+		expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+	});
+	it('stops when the workspace changes partway through', async () => {
+		mocks.getDocs.mockResolvedValue({
+			docs: [row('a', { name: 'A', count: 2 }), row('b', { name: 'B', count: 5 })]
+		});
+		mocks.enqueue.mockImplementationOnce(async () => {
+			setActiveGroupId('other-group');
+			return { status: 'queued' };
+		});
+		await expect(resetAllItemCounts('user')).rejects.toThrow('Workspace changed');
+		expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+	});
+	it('does nothing for an empty catalog', async () => {
+		expect(await resetAllItemCounts('user')).toEqual({ status: 'applied', results: [] });
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+	});
+});
+
+describe('updateItemFields', () => {
+	it('writes only to the active group', async () => {
+		setActiveGroupId('group-b');
+		await updateItemFields('fries', { lowCount: 3, booths: ['main'] });
+		expect(mocks.updateDoc).toHaveBeenCalledWith(
+			expect.objectContaining({ path: 'groups/group-b/items/fries' }),
+			{ lowCount: 3, booths: ['main'] }
+		);
+	});
+	it('rejects a mixed edit that sneaks in a stock field, writing nothing', async () => {
+		await expect(updateItemFields('fries', { name: 'X', count: 99 })).rejects.toThrow();
+		expect(mocks.updateDoc).not.toHaveBeenCalled();
+	});
+	it('surfaces write failures', async () => {
+		mocks.updateDoc.mockRejectedValue(
+			Object.assign(new Error('no'), { code: 'permission-denied' })
+		);
+		await expect(updateItemFields('fries', { name: 'X' })).rejects.toMatchObject({
+			code: 'permission-denied'
+		});
+	});
+	it('refuses with no active group', async () => {
+		setActiveGroupId(null);
+		await expect(updateItemFields('fries', { name: 'X' })).rejects.toThrow();
+		expect(mocks.updateDoc).not.toHaveBeenCalled();
 	});
 });

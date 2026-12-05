@@ -5,7 +5,7 @@ vi.mock('./stockReviews', () => ({
 		return () => {};
 	})
 }));
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock Firestore so we can assert the SHAPE of the queries this module builds.
 // The history page is only fast because the query is scoped — to one CNE
@@ -33,7 +33,11 @@ vi.mock('firebase/firestore', () => ({
 	Timestamp: { fromDate: vi.fn((date) => ({ kind: 'timestamp', date })) }
 }));
 
-import { createSeasonHistoryFeed, getEarliestTransactionYear } from './transactions';
+import {
+	createSeasonHistoryFeed,
+	getEarliestTransactionYear,
+	getHistoricalTransactions
+} from './transactions';
 import { subscribeStockHistoryReviews } from './stockReviews';
 
 /** Point a new feed at a season, as the history page does when it opens. */
@@ -348,5 +352,87 @@ describe('createSeasonHistoryFeed transfer filter', () => {
 			]
 		});
 		expect(received[0].map((row) => row.id)).toEqual(['r', 'a', 'moved']);
+	});
+});
+
+describe('getHistoricalTransactions', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-09-01T12:00:00Z'));
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it('reads the trailing window from the active group, oldest first', async () => {
+		mocks.getDocs.mockResolvedValue({ docs: [docSnap('t1', rawTxn())] });
+		const rows = await getHistoricalTransactions(30);
+		const call = mocks.getDocs.mock.calls[0];
+		expect(call[0].ref.path).toBe('groups/group-1/transactions');
+		const [since] = wheresOf(call);
+		expect(since).toMatchObject({ field: 'timestamp', op: '>=' });
+		expect(since.value.date.toISOString()).toBe('2026-08-02T12:00:00.000Z');
+		expect(constraintsOf(call)).toContainEqual({
+			kind: 'orderBy',
+			field: 'timestamp',
+			direction: 'asc'
+		});
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({
+			id: 't1',
+			itemId: 'item-1',
+			type: 'add',
+			previousCount: 4,
+			newCount: 9,
+			historicalTransfer: false
+		});
+		expect(rows[0].timestamp).toBeInstanceOf(Date);
+	});
+
+	it('defaults to 90 days', async () => {
+		mocks.getDocs.mockResolvedValue({ docs: [] });
+		await getHistoricalTransactions();
+		const [since] = wheresOf(mocks.getDocs.mock.calls[0]);
+		expect(since.value.date.toISOString()).toBe('2026-06-03T12:00:00.000Z');
+	});
+
+	it('reads reviews for the same captured group and marks confirmed transfers', async () => {
+		const { getStockHistoryReviews } = await import('./stockReviews');
+		getStockHistoryReviews.mockResolvedValueOnce([
+			{ id: 'rv', confirmed: true, transactionIds: ['t1'] }
+		]);
+		mocks.getDocs.mockResolvedValue({ docs: [docSnap('t1', rawTxn())] });
+		const [row] = await getHistoricalTransactions(30);
+		expect(getStockHistoryReviews).toHaveBeenCalledWith('group-1');
+		expect(row).toMatchObject({ historicalTransfer: true, historicalTransferReviewId: 'rv' });
+	});
+
+	it('returns [] for an empty window', async () => {
+		mocks.getDocs.mockResolvedValue({ docs: [] });
+		expect(await getHistoricalTransactions(7)).toEqual([]);
+	});
+
+	it('falls back to now for a pending serverTimestamp and keeps syncedAt null', async () => {
+		mocks.getDocs.mockResolvedValue({
+			docs: [docSnap('t1', rawTxn({ timestamp: null, syncedAt: null }))]
+		});
+		const [row] = await getHistoricalTransactions(7);
+		expect(row.timestamp.toISOString()).toBe('2026-09-01T12:00:00.000Z');
+		expect(row.syncedAt).toBeNull();
+	});
+
+	it('surfaces read failures (ledger and reviews)', async () => {
+		mocks.getDocs.mockRejectedValueOnce(
+			Object.assign(new Error('denied'), { code: 'permission-denied' })
+		);
+		await expect(getHistoricalTransactions(7)).rejects.toMatchObject({
+			code: 'permission-denied'
+		});
+		const { getStockHistoryReviews } = await import('./stockReviews');
+		getStockHistoryReviews.mockRejectedValueOnce(new Error('reviews down'));
+		mocks.getDocs.mockResolvedValue({ docs: [] });
+		await expect(getHistoricalTransactions(7)).rejects.toThrow('reviews down');
 	});
 });

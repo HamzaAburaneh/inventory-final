@@ -1,7 +1,6 @@
 <script>
 	import { authStore } from '../../stores/authStore.js';
-	import { db } from '../../firebase.js';
-	import { doc, getDoc } from 'firebase/firestore';
+	import { fetchPhoneNumber } from '../../lib/userProfiles.js';
 	import { goto } from '$app/navigation';
 	import { fly, fade } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -53,18 +52,6 @@
 
 	const joinedDate = $derived(formatDate(user?.metadata?.creationTime));
 	const lastSignIn = $derived(formatDate(user?.metadata?.lastSignInTime));
-
-	async function fetchPhoneNumber(userId) {
-		try {
-			const userProfileDoc = await getDoc(doc(db, 'userProfiles', userId));
-			if (userProfileDoc.exists()) {
-				return userProfileDoc.data().phoneNumber || '';
-			}
-		} catch (error) {
-			console.error('Error fetching phone number:', error);
-		}
-		return '';
-	}
 
 	async function loadUserData(authUser) {
 		if (authUser) {
