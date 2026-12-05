@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
 	seasonRange,
 	currentSeasonYear,
@@ -304,4 +305,30 @@ describe('combineHistoricalTransfers', () => {
 			toLocation: null
 		});
 	});
+});
+
+// The Firestore emulator does not enforce composite indexes, so this is the
+// only local check that every filtered season query can run in production.
+// createSeasonHistoryFeed adds the equality matches below, then a range and
+// a descending order on `timestamp`.
+describe('firestore.indexes.json covers every history filter', () => {
+	const indexes = JSON.parse(
+		readFileSync(new URL('../../firestore.indexes.json', import.meta.url), 'utf8')
+	).indexes.filter((index) => index.collectionGroup === 'transactions');
+
+	const covers = (index, equalityFields) =>
+		index.queryScope === 'COLLECTION' &&
+		index.fields.length === equalityFields.length + 1 &&
+		equalityFields.every((field, at) => index.fields[at].fieldPath === field) &&
+		index.fields.at(-1).fieldPath === 'timestamp' &&
+		index.fields.at(-1).order === 'DESCENDING';
+
+	it.each(['', 'add', 'remove', 'itemCreated', 'itemDeleted', 'stockTransfer', 'vendorMovement'])(
+		'filter %j has an index (or needs none)',
+		(filter) => {
+			const fields = transactionFilterMatches(filter).map(([field]) => field);
+			if (fields.length === 0) return; // single-field timestamp index is automatic
+			expect(indexes.some((index) => covers(index, fields))).toBe(true);
+		}
+	);
 });
