@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { requireActiveGroupId } from './activeGroup';
+import { safeBoothColor } from './tableUtils';
 
 /**
  * @typedef {import('../types').Booth} Booth
@@ -70,7 +71,10 @@ export function slugify(label) {
 export async function listBooths() {
 	const snapshot = await getDocs(boothsCol());
 	return snapshot.docs
-		.map((d) => ({ id: d.id, ...d.data() }))
+		.map((d) => {
+			const data = d.data();
+			return { id: d.id, ...data, ...('color' in data && { color: safeBoothColor(data.color) }) };
+		})
 		.sort((a, b) => a.label.localeCompare(b.label));
 }
 
@@ -91,7 +95,7 @@ export async function addBooth(label, color) {
 		id = `${base}-${suffix}`;
 	}
 
-	const booth = { label: trimmed, color, createdAt: serverTimestamp() };
+	const booth = { label: trimmed, color: safeBoothColor(color), createdAt: serverTimestamp() };
 	await setDoc(boothDoc(id), booth);
 	return { id, ...booth };
 }
@@ -116,7 +120,7 @@ export async function renameBooth(id, label) {
  * @returns {Promise<void>}
  */
 export async function setBoothColor(id, color) {
-	await updateDoc(boothDoc(id), { color });
+	await updateDoc(boothDoc(id), { color: safeBoothColor(color) });
 }
 
 /**

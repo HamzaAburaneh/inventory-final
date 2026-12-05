@@ -8,6 +8,7 @@ import {
 	updateProfile
 } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
+import { clearLocalCache, writesAreSynced } from '../lib/localCache';
 
 // Becomes true after Firebase reports the initial auth state (logged in or out).
 // Route guards must wait for this so a logged-in user isn't bounced to /login
@@ -80,9 +81,16 @@ function createAuthStore() {
 
 	async function logout() {
 		try {
+			const synced = browser && (await writesAreSynced());
 			await signOut(auth);
 			set(null);
 			writeAuthHint(null);
+			// Don't leave this account's data on a shared device. A full load of the
+			// login page replaces the terminated Firestore instance.
+			if (synced) {
+				await clearLocalCache();
+				window.location.assign('/login');
+			}
 		} catch (error) {
 			console.error('Logout error:', error);
 			throw error;

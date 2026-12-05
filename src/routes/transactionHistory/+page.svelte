@@ -1,4 +1,5 @@
 <script>
+	import { csvCell } from '../../lib/csv.js';
 	import { getEarliestTransactionYear } from '../../lib/transactions';
 	import {
 		availableYears,
@@ -248,11 +249,6 @@
 		if (value > 0) return `+${value}`;
 		if (value < 0) return `\u2212${Math.abs(value)}`;
 		return '0';
-	}
-
-	function csvCell(value) {
-		const str = String(value ?? '');
-		return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 	}
 
 	// Export the full filtered/sorted set (not just the current page) as CSV. The

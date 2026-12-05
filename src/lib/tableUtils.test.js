@@ -4,7 +4,8 @@ import {
 	rowExitDuration,
 	isLowStock,
 	formatBooths,
-	getBoothStyle
+	getBoothStyle,
+	safeBoothColor
 } from './tableUtils.js';
 
 describe('isLowStock', () => {
@@ -107,5 +108,13 @@ describe('rowExitDuration', () => {
 	it('removes instantly when the user prefers reduced motion, even on delete', () => {
 		expect(rowExitDuration(true, true)).toBe(0);
 		expect(rowExitDuration(false, true)).toBe(0);
+	});
+});
+
+describe('safeBoothColor', () => {
+	it('keeps hex colors and replaces anything that could carry CSS', () => {
+		expect(safeBoothColor('#10B981')).toBe('#10B981');
+		expect(safeBoothColor('#fff; position:fixed')).toBe('#374151');
+		expect(safeBoothColor(undefined)).toBe('#374151');
 	});
 });
