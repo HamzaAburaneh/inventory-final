@@ -145,7 +145,7 @@
 					type="text"
 					bind:value={inviteCode}
 					placeholder="e.g. K7P2QX"
-					maxlength="6"
+					maxlength="16"
 					autocomplete="off"
 					autocapitalize="characters"
 					spellcheck="false"

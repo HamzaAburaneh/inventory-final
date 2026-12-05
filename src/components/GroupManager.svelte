@@ -62,7 +62,7 @@
 		if (!isOwner || busy) return;
 		busy = true;
 		try {
-			const code = await regenerateInviteCode(user, group.groupId, inviteCode);
+			const code = await regenerateInviteCode(user, group.groupId);
 			groupDoc = { ...groupDoc, inviteCode: code };
 			notificationStore.showNotification('New invite code generated', 'success');
 		} catch (error) {
@@ -77,9 +77,10 @@
 		if (!isOwner || busy) return;
 		busy = true;
 		try {
-			await removeMember(group.groupId, uid);
+			const code = await removeMember(user, group.groupId, uid);
+			groupDoc = { ...groupDoc, inviteCode: code };
 			members = members.filter((m) => m.uid !== uid);
-			notificationStore.showNotification('Member removed', 'success');
+			notificationStore.showNotification('Member removed and invite code replaced', 'success');
 		} catch (error) {
 			console.error('Remove member failed:', error);
 			notificationStore.showNotification('Could not remove the member', 'error');
@@ -266,7 +267,9 @@
 		font-family: var(--font-mono, monospace);
 		font-size: 1.1rem;
 		font-weight: 700;
-		letter-spacing: 0.28em;
+		letter-spacing: 0.08em;
+		overflow-wrap: anywhere;
+		min-width: 0;
 		padding: 0.4rem 0.8rem;
 		background: var(--container-bg);
 		border: 1px solid var(--table-border-color);

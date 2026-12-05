@@ -24,6 +24,7 @@
 // Safe to re-run: it reuses an existing group with the same name owned by the
 // same user, and overwrites already-copied docs by id (idempotent copy).
 
+import { randomInt } from 'crypto';
 import { readFileSync } from 'fs';
 import { initializeApp, cert, applicationDefault } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
@@ -47,11 +48,11 @@ function parseArgs(argv) {
 	return out;
 }
 
-/** @returns {string} A 6-character unambiguous invite code. */
+/** @returns {string} A 16-character unambiguous invite code (matches src/lib/groups.js). */
 function generateCode() {
 	let code = '';
-	for (let i = 0; i < 6; i++) {
-		code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+	for (let i = 0; i < 16; i++) {
+		code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
 	}
 	return code;
 }
