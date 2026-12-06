@@ -12,9 +12,9 @@
 	} = $props();
 
 	const storageTypes = [
-		{ value: 'Freezer', color: 'var(--event-create)' },
-		{ value: 'Refrigerator', color: 'var(--event-add)' },
-		{ value: 'Dry Storage', color: 'var(--icon-hover-color)' }
+		{ value: 'Freezer', color: 'var(--location-freezer)' },
+		{ value: 'Refrigerator', color: 'var(--location-fridge)' },
+		{ value: 'Dry Storage', color: 'var(--location-dry)' }
 	];
 
 	const selectedStorage = $derived(storageTypes.find((option) => option.value === value));

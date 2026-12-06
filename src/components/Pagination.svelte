@@ -5,7 +5,9 @@
 
 	// `compact` renders a condensed single-row pager ("1 / 11" + inline per-page)
 	// that never stacks on mobile — used by the Adjust Stock footer.
-	let { store, compact = false } = $props();
+	// `variant="calm"` (Manage Items) keeps the quiet desktop look and, on phones,
+	// becomes one row: a soft tray with raised ‹ › keys and a "Rows 10" picker.
+	let { store, compact = false, variant = 'default' } = $props();
 
 	// The pagination store is created once per page (`getPaginationStore(key)`) and its
 	// identity never changes, so capturing the initial value is intentional. Destructuring
@@ -105,7 +107,7 @@
 	}
 </script>
 
-<div class={['pagination-controls', { compact }]}>
+<div class={['pagination-controls', { compact, calm: variant === 'calm' }]}>
 	<div class="pagination-buttons">
 		<button
 			class="pagination-button"
@@ -116,7 +118,11 @@
 			<i class="fas fa-chevron-left"></i>
 		</button>
 		<span class="pagination-info">
-			{#if compact}{$currentPage} / {$totalPages}{:else}Page {$currentPage} of {$totalPages}{/if}
+			{#if compact}{$currentPage} / {$totalPages}{:else}<span class="info-long"
+					>Page {$currentPage} of {$totalPages}</span
+				><span class="info-short"
+					>{$currentPage}<span class="info-total"> / {$totalPages}</span></span
+				>{/if}
 		</span>
 		<button
 			class="pagination-button"
@@ -140,6 +146,7 @@
 				onclick={() => (menuOpen ? closeMenu() : openMenu())}
 				onkeydown={onTriggerKey}
 			>
+				<span class="rows-prefix" aria-hidden="true">Rows</span>
 				<span class="select-value-text">{optionLabel($itemsPerPage)}</span>
 				<span class={['select-chevron', { open: menuOpen }]} aria-hidden="true">
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -429,6 +436,126 @@
 		.pagination-controls.compact {
 			flex-direction: row;
 			align-items: center;
+		}
+	}
+
+	/* Long "Page 2 of 6" by default; the calm phone pager swaps in "2 / 6". */
+	.info-short,
+	.rows-prefix {
+		display: none;
+	}
+
+	/* Calm variant on phones: one row, a soft tray holding raised ‹ › keys on the
+	   left and a soft "Rows 10" picker on the right, everything 44px tall. */
+	@media (max-width: 48rem) {
+		.pagination-controls.calm {
+			flex-direction: row;
+			flex-wrap: nowrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+		}
+
+		.calm .pagination-buttons {
+			justify-content: flex-start;
+			gap: 2px;
+			padding: 3px;
+			border-radius: 12px;
+			background: var(--calm-soft);
+		}
+
+		.calm .pagination-button {
+			width: 40px;
+			height: 38px;
+			border: none;
+			border-radius: 9px;
+			background: var(--container-bg);
+			color: var(--text-color);
+			box-shadow:
+				0 1px 2px rgba(0, 0, 0, 0.08),
+				0 0 0 1px var(--calm-border);
+			font-size: 13px;
+			transition:
+				background-color 0.15s ease-out,
+				box-shadow 0.15s ease-out,
+				opacity 0.15s ease-out;
+		}
+
+		.calm .pagination-button:hover:not(:disabled) {
+			background: var(--container-bg);
+		}
+
+		.calm .pagination-button:disabled {
+			background: transparent;
+			box-shadow: none;
+		}
+
+		.calm .pagination-info {
+			min-width: 64px;
+			padding: 0 6px;
+			text-align: center;
+			color: var(--text-color);
+			font-weight: 500;
+		}
+
+		.calm .info-long {
+			display: none;
+		}
+
+		.calm .info-short {
+			display: inline;
+		}
+
+		.calm .info-total {
+			color: var(--calm-muted);
+			font-weight: 400;
+		}
+
+		.calm .items-per-page {
+			justify-content: flex-end;
+		}
+
+		/* The picker's visible "Rows" word replaces the label; the label stays
+		   for screen readers (the trigger is labelled by it). */
+		.calm .items-per-page-label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			margin: -1px;
+			overflow: hidden;
+			clip: rect(0, 0, 0, 0);
+			white-space: nowrap;
+			border: 0;
+		}
+
+		.calm .select-trigger {
+			gap: 6px;
+			height: 44px;
+			padding: 0 10px 0 12px;
+			border: none;
+			border-radius: 12px;
+			background-color: var(--calm-soft);
+		}
+
+		.calm .select-trigger:hover:not(.open) {
+			background-color: color-mix(in srgb, var(--text-color) 5%, var(--calm-soft));
+		}
+
+		.calm .rows-prefix {
+			display: inline;
+			color: var(--calm-muted);
+		}
+
+		.calm .select-menu {
+			left: auto;
+			right: 0;
+			min-width: 120px;
+			border-radius: 12px;
+		}
+
+		.calm .select-option {
+			min-height: 40px;
 		}
 	}
 </style>

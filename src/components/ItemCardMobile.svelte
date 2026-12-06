@@ -1,366 +1,152 @@
 <script>
-	import {
-		formatCost,
-		formatTotalValue,
-		formatBooths,
-		boothTagColor,
-		isLowStock
-	} from '../lib/tableUtils.js';
-	import Icon from './Icon.svelte';
-	import LowStockIcon from './LowStockIcon.svelte';
+	import { formatTotalValue, formatBooths, isLowStock } from '../lib/tableUtils.js';
 	import StockLocationChips from './StockLocationChips.svelte';
 
-	let { item, boothsById = {}, onEdit, onDelete } = $props();
+	// One compact phone row: name, location tags and booth labels on the left,
+	// count and value (or the low alert) on the right. Tapping it opens the
+	// item's sheet (ItemSheetMobile), where its fields are edited.
+	let { item, boothsById = {}, onOpen } = $props();
 
+	const count = $derived(parseFloat(item.count) || 0);
 	const low = $derived(isLowStock(item));
-	const lowLabel = $derived(
-		`Low stock: ${parseFloat(item.count) || 0} left (alert at ${parseFloat(item.lowCount) || 0})`
-	);
-	const countIsZero = $derived((parseFloat(item.count) || 0) === 0);
-	const totalIsZero = $derived((parseFloat(item.count) || 0) * (parseFloat(item.cost) || 0) === 0);
-	const costIsZero = $derived(!item.cost || (parseFloat(item.cost) || 0) === 0);
-	const lowIsZero = $derived(!item.lowCount || (parseFloat(item.lowCount) || 0) === 0);
-	const rawBooths = $derived(item.booths || []);
-	const boothList = $derived(formatBooths(rawBooths, boothsById));
-
-	function edit(field, value) {
-		onEdit(item.id, field, value);
-	}
+	const lowCount = $derived(parseFloat(item.lowCount) || 0);
+	const boothLabels = $derived(formatBooths(item.booths || [], boothsById));
+	const label = $derived(`${item.name}, ${count} in stock${low ? ', running low' : ''}`);
 </script>
 
-<div class={['item-card', { 'is-low': low }]}>
-	<!-- Read-only summary -->
-	<div class="name-row">
-		<button class="name-btn" onclick={() => edit('name', item.name)} aria-label="Edit name">
-			<span class="name-text">{item.name}</span>
-			<span class="name-pencil"><Icon name="pencil" size={15} /></span>
-		</button>
+<div class="item-row">
+	<button type="button" class="row-hit" aria-label={label} onclick={() => onOpen(item.id)}></button>
+	<div class="row-main">
+		<span class="row-name">{item.name}</span>
+		<div class="row-tags">
+			<StockLocationChips {item} variant="tag" small />
+			{#each boothLabels as booth, i (i)}
+				<span class="booth-tag">{booth}</span>
+			{/each}
+		</div>
+	</div>
+	<div class="row-side">
+		<span class={['row-count', { 'is-low': low, 'is-zero': count === 0 }]}>{count}</span>
 		{#if low}
-			<span class="low-flag" role="img" aria-label={lowLabel}><LowStockIcon size={18} /></span>
+			<span class="row-sub is-low">alert at {lowCount}</span>
+		{:else}
+			<span class="row-sub">{formatTotalValue(item.count, item.cost)}</span>
 		{/if}
-	</div>
-
-	<div class="stat-row">
-		<div class="stat">
-			<span class="stat-label">Count</span>
-			<span class={['stat-value', { 'is-zero': countIsZero, 'is-low': low }]}>{item.count}</span>
-		</div>
-		<div class="stat total-tile">
-			<span class="stat-label">Value</span>
-			<span class={['stat-value', { 'is-zero': totalIsZero }]}
-				>{formatTotalValue(item.count, item.cost)}</span
-			>
-		</div>
-	</div>
-
-	<div class="chips-row"><StockLocationChips {item} variant="tag" /></div>
-	<!-- Editable fields -->
-	<span class="edit-hint">Tap to edit</span>
-	<div class="edit-panel">
-		<button class="edit-row" onclick={() => edit('lowCount', item.lowCount)}>
-			<span class="row-label">Low count</span>
-			<span class="row-value">
-				<span class={['row-text', { 'is-zero': lowIsZero }]}
-					>{item.lowCount != null ? item.lowCount : ''}</span
-				>
-				<span class="chev"><Icon name="chevron" size={16} /></span>
-			</span>
-		</button>
-
-		<button class="edit-row" onclick={() => edit('cost', item.cost)}>
-			<span class="row-label">Cost</span>
-			<span class="row-value">
-				<span class={['row-text', { 'is-zero': costIsZero }]}>{formatCost(item.cost)}</span>
-				<span class="chev"><Icon name="chevron" size={16} /></span>
-			</span>
-		</button>
-
-		<button class="edit-row" onclick={() => edit('booths', item.booths)}>
-			<span class="row-label">Booths</span>
-			<span class="row-value">
-				{#if boothList.length}
-					<span class="booths-tags">
-						{#each rawBooths as boothId, i (boothId)}
-							<span class="booth-tag" style:--booth-color={boothTagColor(boothId, boothsById)}>
-								{boothList[i]}
-							</span>
-						{/each}
-					</span>
-				{:else}
-					<span class="row-text is-zero">None</span>
-				{/if}
-				<span class="chev"><Icon name="chevron" size={16} /></span>
-			</span>
-		</button>
-	</div>
-
-	<div class="card-foot">
-		<button
-			class="delete-btn"
-			onclick={() => onDelete(item.id, item.name)}
-			aria-label="Delete item"
-		>
-			<svg
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				aria-hidden="true"
-			>
-				<polyline points="3 6 5 6 21 6"></polyline>
-				<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
-				></path>
-				<line x1="10" y1="11" x2="10" y2="17"></line>
-				<line x1="14" y1="11" x2="14" y2="17"></line>
-			</svg>
-			Delete
-		</button>
 	</div>
 </div>
 
 <style>
-	/* Outlined card on the calm theme tokens (same in both themes). */
-	.item-card {
-		background: var(--container-bg);
-		border: 1px solid var(--calm-border);
-		border-radius: 12px;
-		padding: 0.85rem 0.9rem;
-	}
-
-	/* Low stock: faint red fill and a red left edge (inset so the corners stay round). */
-	.item-card.is-low {
-		background: var(--low-row-bg);
-		box-shadow: inset 3px 0 0 var(--low-solid);
-	}
-
-	/* Header — item name doubles as the "edit name" control. */
-	.name-row {
+	/* The whole row is one tap target: a transparent button stretched over it,
+	   with the content drawn above and letting taps fall through. */
+	.item-row {
+		position: relative;
 		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.name-btn {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex: 1;
-		min-width: 0;
-		background: none;
-		border: none;
-		padding: 0;
-		cursor: pointer;
-		color: var(--text-color);
-		text-align: left;
-	}
-
-	.name-text {
-		font-size: 1.05rem;
-		font-weight: 600;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-width: 0;
-	}
-
-	.name-pencil {
-		margin-left: auto;
-		display: inline-flex;
-		flex-shrink: 0;
-		color: var(--calm-faint);
-	}
-
-	.low-flag {
-		display: inline-flex;
-		flex-shrink: 0;
-	}
-
-	/* Read-only stat tiles. */
-	.stat-row {
-		display: flex;
-		gap: 0.5rem;
-		margin-top: 0.75rem;
-	}
-
-	.stat {
-		flex: 1;
-		min-width: 0;
-		border: 1px solid var(--calm-border);
-		border-radius: 10px;
-		padding: 0.5rem 0.65rem;
-	}
-
-	.stat.total-tile {
-		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
-		border-color: color-mix(in srgb, var(--add-item-color) 25%, var(--container-bg));
-	}
-
-	.stat-label {
-		display: block;
-		font-size: 12px;
-		color: var(--calm-muted);
-	}
-
-	.stat-value {
-		display: block;
-		margin-top: 0.15rem;
-		font-size: 1.05rem;
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
-		color: var(--text-color);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.stat-value.is-low {
-		color: var(--low-text);
-	}
-
-	/* De-emphasize empty / zero values so real numbers stand out. */
-	.is-zero {
-		color: var(--calm-faint);
-		font-weight: 400;
-	}
-
-	.chips-row {
-		margin-top: 0.75rem;
-	}
-
-	.edit-hint {
-		display: block;
-		margin: 0.9rem 0 0.4rem;
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--calm-muted);
-	}
-
-	.edit-panel {
-		border: 1px solid var(--calm-border);
-		border-radius: 10px;
-		overflow: hidden;
-	}
-
-	.edit-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		width: 100%;
-		background: none;
-		border: none;
+		align-items: flex-start;
+		gap: 12px;
+		padding: 12px 16px;
 		border-bottom: 1px solid var(--calm-row-line);
-		padding: 0.7rem 0.75rem;
-		cursor: pointer;
+		background: var(--container-bg);
 		color: var(--text-color);
-		text-align: left;
 		transition: background-color 0.15s ease-out;
 	}
 
-	.edit-row:last-child {
-		border-bottom: none;
+	.item-row:has(.row-hit:active) {
+		background: color-mix(in srgb, var(--text-color) 4%, var(--container-bg));
 	}
 
-	.edit-row:active {
-		background: var(--calm-soft);
+	.row-hit {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		width: 100%;
+		min-height: 0;
+		margin: 0;
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: transparent;
+		cursor: pointer;
 	}
 
-	.row-label {
-		flex-shrink: 0;
-		font-size: 0.85rem;
-		color: var(--calm-muted);
+	.row-hit:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: -2px;
 	}
 
-	.row-value {
+	.row-main,
+	.row-side {
+		position: relative;
+		z-index: 1;
+		pointer-events: none;
+	}
+
+	.row-main {
 		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 0.55rem;
 		flex: 1;
+		flex-direction: column;
+		gap: 6px;
 		min-width: 0;
-		font-size: 0.9rem;
-		font-variant-numeric: tabular-nums;
 	}
 
-	.row-text {
+	.row-name {
 		overflow: hidden;
+		font-size: 15px;
+		font-weight: 500;
+		line-height: 1.35;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		min-width: 0;
 	}
 
-	.chev {
-		display: inline-flex;
-		flex-shrink: 0;
-		color: var(--calm-faint);
-	}
-
-	/* Booth pills — soft tint of the booth colour, shaded text, no dot. */
-	.booths-tags {
+	.row-tags {
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: 4px;
-		min-width: 0;
+		align-items: center;
+		gap: 6px;
 	}
 
+	/* Booth labels: plain grey, names alone tell them apart. */
 	.booth-tag {
 		display: inline-flex;
 		align-items: center;
 		height: 22px;
 		padding: 0 8px;
 		border-radius: 999px;
-		background: color-mix(in srgb, var(--booth-color) var(--tint-pct), var(--container-bg));
-		color: color-mix(in srgb, var(--booth-color) var(--shade-pct), var(--shade-base));
+		background: var(--calm-soft);
+		color: var(--text-color);
 		font-size: 12px;
 		font-weight: 500;
 		line-height: 1;
 		white-space: nowrap;
 	}
 
-	/* Delete footer. */
-	.card-foot {
+	.row-side {
 		display: flex;
-		justify-content: center;
-		margin-top: 0.85rem;
+		flex: none;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 3px;
+		padding-top: 1px;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
-	.delete-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.5rem;
-		padding: 0.55rem 1.4rem;
-		border: 1px solid color-mix(in srgb, var(--low-solid) 45%, var(--container-bg));
-		border-radius: 8px;
-		font-size: 0.9rem;
-		font-weight: 500;
+	.row-count {
+		font-size: 15px;
+		font-weight: 600;
+	}
+
+	.row-count.is-zero {
+		color: var(--calm-faint);
+	}
+
+	.row-sub {
+		font-size: 12.5px;
+		color: var(--calm-muted);
+	}
+
+	/* After .is-zero so an empty item with an alert still reads as low. */
+	.row-count.is-low,
+	.row-sub.is-low {
 		color: var(--low-text);
-		background: transparent;
-		cursor: pointer;
-		transition:
-			transform 0.12s ease-out,
-			background-color 0.15s ease-out;
-	}
-
-	.delete-btn:hover {
-		background: color-mix(in srgb, var(--low-solid) var(--tint-pct), transparent);
-	}
-
-	.delete-btn svg {
-		width: 1.1rem;
-		height: 1.1rem;
-	}
-
-	.delete-btn:active {
-		transform: scale(0.97);
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.delete-btn:active {
-			transform: none;
-		}
 	}
 </style>

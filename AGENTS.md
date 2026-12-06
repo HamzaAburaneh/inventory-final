@@ -37,12 +37,14 @@ of 1 is one of the item's tracked unit, which is not necessarily a case.
 
 ## Testing
 
+- **Never run unit tests, the build or integration tests unless the user asks.** Finishing
+  a change does not authorize them. When committing or pushing, ask whether to run them
+  first.
 - Unit tests: `npm run test:unit -- --run`.
 - `npm run check` only runs `svelte-kit sync`; it is not a type or compile check.
-- No git hook runs the browser tests: run `npm run test:integration` (Chromium) before a
-  deploy or after changes to page flow, offline behavior or the stock UI. Don't run bare
-  Playwright, which starts every browser.
-- The user checks UI changes in the browser: build, but don't start a dev server or preview.
+- No git hook runs the browser tests: when asked, run `npm run test:integration`
+  (Chromium). Don't run bare Playwright, which starts every browser.
+- The user checks UI changes in the browser: don't start a dev server or preview.
 
 ## Subagents
 

@@ -341,8 +341,7 @@
 									bind:group={formData.booths}
 									class="booth-checkbox"
 								/>
-								<span class="booth-chip" style="--booth-color: {booth.color}">
-									<span class="booth-dot"></span>
+								<span class="booth-chip">
 									<span class="booth-check" aria-hidden="true">
 										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
 											<polyline points="20 6 9 17 4 12"></polyline>
@@ -763,14 +762,6 @@
 		border-color: var(--input-hover-border-color);
 	}
 
-	.booth-dot {
-		width: 0.45rem;
-		height: 0.45rem;
-		border-radius: 50%;
-		background: var(--booth-color);
-		flex-shrink: 0;
-	}
-
 	.booth-check {
 		display: none;
 		align-items: center;
@@ -784,15 +775,11 @@
 		display: block;
 	}
 
-	/* Selected booth takes its colour's soft tag (matches the table's booth pills). */
+	/* Selected booth: the table's grey booth pill plus a check. */
 	.booth-checkbox:checked + .booth-chip {
-		border-color: color-mix(in srgb, var(--booth-color) 35%, var(--container-bg));
-		background: color-mix(in srgb, var(--booth-color) var(--tint-pct), var(--container-bg));
-		color: color-mix(in srgb, var(--booth-color) var(--shade-pct), var(--shade-base));
-	}
-
-	.booth-checkbox:checked + .booth-chip .booth-dot {
-		display: none;
+		border-color: var(--input-hover-border-color);
+		background: var(--calm-soft);
+		color: var(--text-color);
 	}
 
 	.booth-checkbox:checked + .booth-chip .booth-check {

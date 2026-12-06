@@ -56,9 +56,9 @@ export function createSeasonHistory() {
 			return loadFailed;
 		},
 		/**
-		 * Point the feed at a season and filter. Both are query parameters, so changing
-		 * either re-queries rather than re-processing a superset fetched for a different
-		 * question; the feed keeps its history-review listener across these switches.
+		 * Point the feed at a season and filter. A new season re-queries; a new
+		 * filter narrows the loaded season at once, with no new read. The feed keeps
+		 * its history-review listener across these switches.
 		 * @param {{ year: number, filter?: string }} options - The season and view filter.
 		 */
 		show(options) {

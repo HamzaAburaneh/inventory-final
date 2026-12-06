@@ -339,9 +339,7 @@ test.describe('Inventory Observatory mobile behavior', () => {
 		// The mobile panel drops in over 180ms; measure the toggle only after its
 		// final hit box is stable so this remains a true pointer test.
 		await page.waitForTimeout(300);
-		const themeToggleBox = await page
-			.getByRole('switch', { name: 'Switch to dark mode' })
-			.boundingBox();
+		const themeToggleBox = await page.getByRole('radio', { name: 'Dark' }).boundingBox();
 		expect(themeToggleBox).not.toBeNull();
 		await page.mouse.click(
 			themeToggleBox.x + themeToggleBox.width / 2,

@@ -122,19 +122,6 @@ export function getBoothStyle(boothId, boothsById = {}) {
 }
 
 // `numeric` columns are right-aligned with tabular figures.
-/**
- * The colour a booth pill is tinted with: the booth's own (sanitized) colour, or
- * the theme's muted grey for an unmanaged/deleted booth id.
- * @param {string} boothId - The raw booth id as stored on an item
- * @param {Object.<string, {label: string, color: string}>} [boothsById] - The
- *   active group's managed booths, keyed by id.
- * @returns {string} A hex colour or a CSS variable reference
- */
-export function boothTagColor(boothId, boothsById = {}) {
-	const booth = boothsById[boothId];
-	return booth ? safeBoothColor(booth.color) : 'var(--calm-muted)';
-}
-
 export const TABLE_COLUMNS = [
 	{ name: 'name', width: '26%', minWidth: '10rem', numeric: false },
 	{ name: 'count', width: '7%', minWidth: '4.5rem', numeric: true },

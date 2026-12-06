@@ -90,10 +90,13 @@
 	--event-create-bg: #e4f0ff;
 	--event-delete: #9b2eb6;
 	--event-delete-bg: #f5e5fb;
+	/* History page type colours (transfers, vendor loans). */
+	--event-transfer: #7c3aed;
+	--event-vendor: #e08a00;
 	/* Storage-location accents, shared by chips, filters, controls and the
-	   storage dropdown. They alias theme-swapped tokens, so one definition serves
-	   both themes. */
-	--location-freezer: var(--event-create);
+	   storage dropdown. Freezer has its own blue and dry its own orange in dark
+	   (redefined below); fridge aliases a theme-swapped token. */
+	--location-freezer: #1d7fe3;
 	--location-fridge: var(--event-add);
 	--location-dry: var(--icon-hover-color);
 	/* Vendor balances: who owes whom, and loans awaiting review. Also aliases of
@@ -177,6 +180,12 @@
 	--observatory-background: #fdfdfd;
 	--observatory-shadow: 0 24px 72px rgba(20, 24, 31, 0.12);
 	--nav-dropdown-shadow: 0 12px 32px rgba(20, 24, 31, 0.16);
+	/* Phone menu: the dim behind it, its card's shadow, and its raised Light/Dark option. */
+	--nav-scrim: rgba(15, 23, 42, 0.28);
+	--nav-panel-shadow: 0 16px 32px rgba(16, 24, 40, 0.12);
+	--nav-option-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+	/* Manage Items phone: the item sheet's upward shadow. */
+	--sheet-shadow: 0 -12px 32px rgba(16, 24, 40, 0.12);
 	--observatory-accent: #007bff;
 	--observatory-accent-hover: #0056b3;
 	--observatory-on-accent: #ffffff;
@@ -282,6 +291,10 @@
 	--event-create-bg: #142742;
 	--event-delete: #d88af2;
 	--event-delete-bg: #32163d;
+	--event-transfer: #b794f6;
+	--event-vendor: #f5b041;
+	--location-freezer: #7ab4ff;
+	--location-dry: #ff9a1f;
 	--nav-danger-text: var(--danger-text);
 	--nav-danger-surface: #321f1e;
 	--input-bg: #1d1d1d;
@@ -353,6 +366,10 @@
 	--observatory-border-strong: #4d4d4d;
 	--observatory-shadow: 0 5px 25px rgba(0, 0, 0, 0.5);
 	--nav-dropdown-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+	--nav-scrim: rgba(0, 0, 0, 0.55);
+	--nav-panel-shadow: 0 16px 32px rgba(0, 0, 0, 0.5);
+	--nav-option-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+	--sheet-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
 	--observatory-accent: #ffe260;
 	--observatory-accent-hover: #ffd000;
 	--observatory-on-accent: #191500;

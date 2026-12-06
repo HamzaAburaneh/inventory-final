@@ -1,11 +1,5 @@
 <script>
-	import {
-		formatCost,
-		formatTotalValue,
-		formatBooths,
-		boothTagColor,
-		isLowStock
-	} from '../lib/tableUtils.js';
+	import { formatCost, formatTotalValue, formatBooths, isLowStock } from '../lib/tableUtils.js';
 	import LowStockIcon from './LowStockIcon.svelte';
 	import StockLocationChips from './StockLocationChips.svelte';
 
@@ -122,7 +116,7 @@
 					onmouseenter={onTooltipShow}
 					onmouseleave={onTooltipHide}
 				>
-					<span class="booth-tag" style:--booth-color={boothTagColor(boothId, boothsById)}>
+					<span class="booth-tag">
 						{formatBooths([boothId], boothsById)[0]}
 					</span>
 				</button>
@@ -384,8 +378,8 @@
 		height: 22px;
 		padding: 0 8px;
 		border-radius: 999px;
-		background: color-mix(in srgb, var(--booth-color) var(--tint-pct), var(--container-bg));
-		color: color-mix(in srgb, var(--booth-color) var(--shade-pct), var(--shade-base));
+		background: var(--calm-soft);
+		color: var(--text-color);
 		font-size: 12px;
 		font-weight: 500;
 		line-height: 1;
@@ -394,11 +388,7 @@
 	}
 
 	.booth-tag-btn:hover .booth-tag {
-		background: color-mix(
-			in srgb,
-			var(--booth-color) calc(var(--tint-pct) + 8%),
-			var(--container-bg)
-		);
+		background: color-mix(in srgb, var(--text-color) 12%, var(--container-bg));
 	}
 
 	/* Delete button */

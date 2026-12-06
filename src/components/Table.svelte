@@ -8,6 +8,7 @@
 	import TableHeader from './TableHeader.svelte';
 	import TableCell from './TableCell.svelte';
 	import ItemCardMobile from './ItemCardMobile.svelte';
+	import ItemSheetMobile from './ItemSheetMobile.svelte';
 	import DeleteModal from './DeleteModal.svelte';
 	import Tooltip from './Tooltip.svelte';
 
@@ -19,7 +20,8 @@
 		sortBy,
 		currentSortColumn,
 		sortAscending,
-		viewKey = ''
+		viewKey = '',
+		emptyText = 'No items match.'
 	} = $props();
 
 	let deletingItemId = $state(null);
@@ -175,6 +177,50 @@
 	function flipDuration(distance) {
 		return prefersReducedMotion.current ? 0 : Math.min(Math.sqrt(distance) * 30, 300);
 	}
+
+	// Phones: rows sit under group heads, a pinned first letter when sorted by
+	// name (like History's day rows), otherwise one head naming the order. Groups
+	// split wherever the letter changes, so a location filter's stocked-first
+	// order can list a letter twice; ids stay unique for the keyed each.
+	const SORT_HEADS = {
+		count: ['Sorted by count, lowest first', 'Sorted by count, highest first'],
+		totalValue: ['Sorted by value, lowest first', 'Sorted by value, highest first'],
+		lowCount: ['Sorted by low alert, lowest first', 'Sorted by low alert, highest first'],
+		cost: ['Sorted by unit cost, lowest first', 'Sorted by unit cost, highest first'],
+		stockByStorage: ['Sorted by location', 'Sorted by location'],
+		booths: ['Sorted by booths', 'Sorted by booths'],
+		lowFirst: ['Running low first', 'Running low first']
+	};
+	const letterOf = (/** @type {string} */ name) => {
+		const first = String(name ?? '')
+			.trim()
+			.charAt(0)
+			.toUpperCase();
+		return /[A-Z]/.test(first) ? first : '#';
+	};
+	const mobileGroups = $derived.by(() => {
+		/** @type {{ id: string, label: string, rows: { item: any, i: number }[] }[]} */
+		const groups = [];
+		const byName = currentSortColumn === 'name';
+		const head = byName ? '' : (SORT_HEADS[currentSortColumn]?.[sortAscending ? 0 : 1] ?? 'Sorted');
+		visibleItems.forEach((item, i) => {
+			const label = byName ? letterOf(item.name) : head;
+			let group = groups.at(-1);
+			if (!group || group.label !== label) {
+				group = { id: `${label}:${groups.length}`, label, rows: [] };
+				groups.push(group);
+			}
+			group.rows.push({ item, i });
+		});
+		return groups;
+	});
+
+	// The item sheet follows the live item, so an edit shows at once; it closes
+	// if the item leaves the page.
+	let sheetId = $state(null);
+	const sheetItem = $derived(
+		sheetId == null ? null : (paginatedItems.find((item) => item.id === sheetId) ?? null)
+	);
 
 	function handleTooltipShow(event) {
 		// Hover tooltips don't make sense on touch screens — mouseenter fires on
@@ -347,33 +393,50 @@
 	</div>
 
 	<!--
-		Mobile card list (shown below the 48rem breakpoint; the table above is
-		hidden there). Same keyed `visibleItems` and motion system as the desktop
-		rows — soft rise on first mount, instant for later matches, flip on
-		reorder, animated sink only on delete.
+		Phone list (shown below the 48rem breakpoint; the table above is hidden
+		there): compact rows under pinned group heads, each opening the item
+		sheet. Same keyed rows and motion system as the desktop table: soft rise
+		on first mount, quick rise after a sort/filter/page change, flip on
+		reorder within a group, animated sink only on delete.
 	-->
-	<div class="mobile-cards">
+	<div class="mobile-list">
 		{#key sortKey}
-			{#each visibleItems as item, i (item.id)}
-				<div
-					class="mobile-card-wrap"
-					in:fly|global={rowIn(i)}
-					out:fly={{
-						y: 10,
-						duration: rowExitDuration(isDeleting, prefersReducedMotion.current),
-						easing: cubicIn
-					}}
-					animate:flip={{
-						duration: flipDuration,
-						easing: cubicOut
-					}}
-				>
-					<ItemCardMobile {item} {boothsById} onEdit={handleEdit} onDelete={handleDelete} />
+			{#each mobileGroups as group (group.id)}
+				<div class="m-group">
+					<div class="m-group-head">{group.label}</div>
+					{#each group.rows as row (row.item.id)}
+						<div
+							class="m-row-wrap"
+							in:fly|global={rowIn(row.i)}
+							out:fly={{
+								y: 10,
+								duration: rowExitDuration(isDeleting, prefersReducedMotion.current),
+								easing: cubicIn
+							}}
+							animate:flip={{
+								duration: flipDuration,
+								easing: cubicOut
+							}}
+						>
+							<ItemCardMobile item={row.item} {boothsById} onOpen={(id) => (sheetId = id)} />
+						</div>
+					{/each}
 				</div>
 			{/each}
 		{/key}
+		{#if visibleItems.length === 0}
+			<p class="m-empty">{emptyText}</p>
+		{/if}
 	</div>
 </div>
+
+<ItemSheetMobile
+	item={sheetItem}
+	{boothsById}
+	onEdit={handleEdit}
+	onDelete={handleDelete}
+	onClose={() => (sheetId = null)}
+/>
 
 <Tooltip text={tooltipText} x={tooltipX} y={tooltipY} visible={showTooltip} />
 
@@ -463,8 +526,8 @@
 		box-shadow: inset 3px 0 0 var(--low-solid);
 	}
 
-	/* Mobile card list — hidden on desktop, where the table above is used. */
-	.mobile-cards {
+	/* Phone list — hidden on desktop, where the table above is used. */
+	.mobile-list {
 		display: none;
 	}
 
@@ -478,10 +541,35 @@
 			display: none;
 		}
 
-		.mobile-cards {
-			display: flex;
-			flex-direction: column;
-			gap: 0.75rem;
+		/* Clips the rows to the card's rounded top (clip, not hidden, so the
+		   group heads can still pin). */
+		.mobile-list {
+			display: block;
+			overflow: clip;
+			border-radius: 14px 14px 0 0;
+		}
+
+		/* Pinned under the navbar and the page's sticky search row
+		   (--items-sticky-top, set by the page). */
+		.m-group-head {
+			position: sticky;
+			top: var(--items-sticky-top, 121px);
+			z-index: 2;
+			padding: 4px 16px;
+			border-bottom: 1px solid var(--calm-row-line);
+			background: color-mix(in srgb, var(--calm-soft) 55%, var(--container-bg));
+			color: var(--calm-muted);
+			font-size: 11.5px;
+			font-weight: 600;
+			letter-spacing: 0.04em;
+		}
+
+		.m-empty {
+			margin: 0;
+			padding: 40px 16px;
+			text-align: center;
+			color: var(--calm-muted);
+			font-size: 14px;
 		}
 	}
 </style>

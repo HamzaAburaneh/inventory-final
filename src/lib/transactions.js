@@ -151,21 +151,21 @@ function createReviewsWatch(onChange, onError) {
  * is the same rows reversed, so the caller flips the order locally rather than
  * asking Firestore again.
  *
- * `filter` is applied by Firestore rather than by the caller, so switching it
- * re-queries instead of post-processing a superset. That means the query is only
- * as good as the stored data: rows written before the `event` field existed must
- * be backfilled or they will not match a stock filter
+ * `filter` narrows the loaded season in the browser. The page always loads the
+ * whole season first, so switching filter answers at once from rows already
+ * held and costs no reads; only a new season or workspace (or a retry after a
+ * failure) opens a new query. The filter matches the same stored fields a
+ * query would (transactionFilterMatches), so legacy rows without an `event`
+ * still need the backfill to match a stock filter
  * (src/scripts/backfill-transaction-events.js).
  *
  * Rows are only delivered once the history reviews have loaded, since those
  * decide which rows are historical transfers. The review listener is kept open
- * across `show` calls, so changing season or filter replaces only the ledger
- * query. A failed review listener is restarted by the next `show`.
+ * across `show` calls, so changing season replaces only the ledger query. A
+ * failed review listener is restarted by the next `show`.
  *
  * The season range and the ordering both key off `timestamp`, which Firestore
- * indexes automatically. Adding a type filter needs a composite index — see
- * firestore.indexes.json — and fails with `failed-precondition` until one is
- * built, so callers should surface that rather than showing an empty season.
+ * indexes automatically, so the query needs no composite index.
  * @param {function(Transaction[]): void} onData - Called with each complete set of rows.
  * @param {function(unknown): void} [onError] - Called when either listener fails.
  * @returns {{ show: function({ year: number, filter?: string }): void, stop: function(): void }} The feed.
@@ -175,13 +175,20 @@ export function createSeasonHistoryFeed(onData, onError) {
 	let rows = null;
 	let stopRows = null;
 	let rowsToken = null;
+	// The group and season the open query covers; null when none is usable.
+	let shownSeason = null;
 
 	const emit = () => {
 		const reviews = reviewsWatch.value;
 		if (!rows || !reviews) return;
 		try {
+			const matches = transactionFilterMatches(filter);
 			onData(
-				annotateStockHistory(rows, reviews).filter((row) => matchesHistoryFilter(row, filter))
+				annotateStockHistory(rows, reviews).filter(
+					(row) =>
+						matches.every(([field, value]) => row[field] === value) &&
+						matchesHistoryFilter(row, filter)
+				)
 			);
 		} catch (error) {
 			onError?.(error);
@@ -194,26 +201,33 @@ export function createSeasonHistoryFeed(onData, onError) {
 		stopRows = null;
 		rowsToken = null;
 		rows = null;
+		shownSeason = null;
 	};
 
 	return {
 		show({ year, filter: nextFilter = '' }) {
-			closeRows();
 			filter = nextFilter;
 			// Read the group on every show, so a workspace change can never mix
 			// another group's reviews into these rows.
 			const groupId = requireActiveGroupId();
 			reviewsWatch.ensure(groupId);
 
+			// Same season and group: only the filter changed, so answer from the
+			// rows already held (or the ones still on their way).
+			const season = `${groupId}:${year}`;
+			if (season === shownSeason) {
+				emit();
+				return;
+			}
+			closeRows();
+			shownSeason = season;
+
 			const { start, end } = seasonRange(year);
-			const constraints = transactionFilterMatches(filter).map(([field, value]) =>
-				where(field, '==', value)
-			);
-			constraints.push(
+			const constraints = [
 				where('timestamp', '>=', Timestamp.fromDate(start)),
 				where('timestamp', '<', Timestamp.fromDate(end)),
 				orderBy('timestamp', 'desc')
-			);
+			];
 			const token = {};
 			rowsToken = token;
 			stopRows = onSnapshot(
@@ -225,6 +239,8 @@ export function createSeasonHistoryFeed(onData, onError) {
 				},
 				(error) => {
 					if (rowsToken !== token) return;
+					// Let the next show (Retry) open a fresh query.
+					shownSeason = null;
 					console.error('Error in transactions subscription:', error);
 					onError?.(error);
 				}

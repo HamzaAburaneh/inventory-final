@@ -8,8 +8,9 @@
 	import { emptyStockLocation, inspectItemStock, locationLabel } from '../lib/stockLocations.js';
 	import { getStorageTypeIcon } from '../lib/tableUtils.js';
 	// `variant="tag"` is the quieter Manage Items look: square-ish tags, and the
-	// per-location count only when more than one location is listed.
-	let { item, variant = 'chip' } = $props();
+	// per-location count only when more than one location is listed. `small`
+	// shrinks the tags for the phone's compact item rows.
+	let { item, variant = 'chip', small = false } = $props();
 	// Chips appear with the app's soft rise as a location fills and fade as it
 	// empties; survivors slide into the freed space instead of jumping.
 	const ms = (base) => (prefersReducedMotion.current ? 0 : base);
@@ -23,7 +24,7 @@
 	const showCounts = $derived(!isTag || occupied.length > 1);
 </script>
 
-<div class={['stock-chips', { tags: isTag }]}>
+<div class={['stock-chips', { tags: isTag, small }]}>
 	{#if stock.error}
 		<span class="stock-error" title={stock.error}>
 			<i class="ti ti-alert-triangle" aria-hidden="true"></i>
@@ -119,13 +120,23 @@
 		border: none;
 		border-radius: 7px;
 		background: color-mix(in srgb, var(--chip-accent) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--chip-accent) var(--shade-pct), var(--shade-base));
 		font-size: 12.5px;
-		font-weight: 500;
+		font-weight: 600;
 		line-height: 1;
 	}
 	.tags strong {
 		font-weight: 600;
-		color: color-mix(in srgb, var(--chip-accent) var(--shade-pct), var(--shade-base));
+	}
+	.tags.small {
+		gap: 6px;
+	}
+	.tags.small .stock-chip {
+		gap: 5px;
+		height: 22px;
+		padding: 0 8px 0 6px;
+		border-radius: 6px;
+		font-size: 12px;
 	}
 	.tags .stock-chip.empty {
 		background: transparent;

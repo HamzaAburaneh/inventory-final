@@ -48,7 +48,8 @@ Normal prediction and backtest modes must agree on demand handling.
   training, actuals and AI inputs. Analytics uses the same exclusions. Unreviewed and
   unrelated legacy/lifecycle behavior stays unchanged; audit names/IDs remain original.
 - History queries are CNE-season-scoped and always newest-first; the page reverses the
-  loaded season for oldest-first, and its feed keeps the review listener across season
-  and filter changes. Event filters depend on stored fields; missing legacy events do
-  not automatically match. Check both display orders and indexes when extending
-  filters. Preserve device/server timestamp and `syncedAt` semantics.
+  loaded season for oldest-first. Type filters narrow the loaded season in the browser
+  (no new query or read); only a season or workspace change re-queries. The feed keeps
+  the review listener across these changes. Event filters depend on stored fields;
+  missing legacy events do not automatically match. Check both display orders when
+  extending filters. Preserve device/server timestamp and `syncedAt` semantics.

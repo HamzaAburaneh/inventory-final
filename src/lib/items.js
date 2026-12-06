@@ -8,6 +8,7 @@ import {
 	stockLocationSortKey,
 	stockedFirst
 } from './stockLocations';
+import { isLowStock } from './tableUtils';
 /** @typedef {import('../types').Item} Item */
 
 function itemsCol() {
@@ -204,17 +205,27 @@ export function applySorting(items, column, ascending) {
 
 /**
  * The Manage Items display order. Value sorts by count × cost (ties by name);
- * other columns use sortItems. Under a location filter with the default Name
- * sort, items holding stock there come first; any other column sort the person
- * picks wins outright, so Count ascending still starts at 0.
+ * 'lowFirst' (the phone's "Running low first") puts low-stock items first, the
+ * furthest below their alert leading, then the rest by name; other columns use
+ * sortItems. Under a location filter with the default Name sort, items holding
+ * stock there come first; any other column sort the person picks wins outright,
+ * so Count ascending still starts at 0.
  * @param {Item[]} items Items to show (already filtered).
- * @param {string} column Sort column, or 'totalValue'.
- * @param {boolean} ascending Sort direction.
+ * @param {string} column Sort column, 'totalValue' or 'lowFirst'.
+ * @param {boolean} ascending Sort direction (ignored by 'lowFirst').
  * @param {string} [location] Location filter; 'all' for none.
  * @returns {Item[]} Items in display order.
  */
 export function sortForDisplay(items, column, ascending, location = 'all') {
 	if (!Array.isArray(items)) return [];
+	if (column === 'lowFirst') {
+		const byName = sortItems(items, 'name', true);
+		const low = byName.filter(isLowStock);
+		const ratio = (/** @type {Item} */ item) =>
+			(Number(item.count) || 0) / (Number(item.lowCount) || 1);
+		low.sort((a, b) => ratio(a) - ratio(b));
+		return [...low, ...byName.filter((item) => !isLowStock(item))];
+	}
 	if (column === 'totalValue') {
 		const value = (/** @type {Item} */ item) =>
 			(Number(item.count) || 0) * (Number(item.cost) || 0);

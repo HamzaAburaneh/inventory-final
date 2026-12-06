@@ -384,7 +384,7 @@ test.describe('ledger queries', () => {
 		]);
 	});
 
-	test('each type filter is applied by the query', async () => {
+	test('each type filter keeps exactly its rows', async () => {
 		expect(await showFirst('add')).toEqual(['last', 'first']);
 		expect(await showFirst('remove')).toEqual(['removal']);
 		expect(await showFirst('itemCreated')).toEqual(['created']);

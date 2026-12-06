@@ -36,6 +36,8 @@
 			class="search-input"
 			bind:value={searchValue}
 			{placeholder}
+			autocomplete="off"
+			spellcheck="false"
 			oninput={handleInput}
 		/>
 		<label for="search" class="search-icon">
@@ -169,20 +171,26 @@
 		max-width: none;
 		margin: 0;
 	}
+	/* A soft filled box with no border. Focus swaps the fill for the card colour
+	   and a quiet grey edge: still clearly visible, without an accent ring. */
 	.calm .search-input {
 		height: 40px;
 		padding: 0 2.25rem 0 2.35rem;
-		border: 1px solid var(--calm-border);
+		border: 1px solid transparent;
 		border-radius: 10px;
-		background-color: var(--container-bg);
+		background-color: var(--calm-soft);
 		font-size: 14px;
+		transition:
+			background-color 0.15s ease-out,
+			border-color 0.15s ease-out;
 	}
 	.calm .search-input:hover {
-		border-color: color-mix(in srgb, var(--calm-muted) 45%, var(--calm-border));
+		background-color: color-mix(in srgb, var(--calm-muted) 8%, var(--calm-soft));
 	}
 	.calm .search-input:focus {
-		border-color: var(--add-item-color);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--add-item-color) 22%, transparent);
+		background-color: var(--container-bg);
+		border-color: color-mix(in srgb, var(--calm-muted) 45%, var(--calm-border));
+		box-shadow: none;
 	}
 	.calm .search-icon,
 	.calm .clear-button {

@@ -3,9 +3,10 @@
 	import { browser } from '$app/environment';
 	import ThemeToggle from './ThemeToggle.svelte';
 	import { authStore } from '../stores/authStore.js';
+	import { themeStore } from '../stores/themes.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { fly, slide } from 'svelte/transition';
+	import { fade, fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slidingIndicator } from '../lib/slidingIndicator.js';
@@ -15,36 +16,15 @@
 	// authStore user — so this is correct from the first paint with no flash.
 	let { user } = $props();
 
-	// The signed-in pages, in bar order. The bar uses the short label, the mobile
-	// menu the long one.
+	// The signed-in pages, in bar order, named the same in the bar and the menu.
 	const LINKS = [
-		{ path: '/manageItems', label: 'Items', mobileLabel: 'Item Manager', icon: 'items' },
-		{
-			path: '/manageTransactions',
-			label: 'Ledger',
-			mobileLabel: 'Manage Transactions',
-			icon: 'ledger'
-		},
-		{
-			path: '/transactionHistory',
-			label: 'History',
-			mobileLabel: 'Transaction History',
-			icon: 'history'
-		},
-		{
-			path: '/transactionAnalysis',
-			label: 'Analytics',
-			mobileLabel: 'Transaction Analysis',
-			icon: 'analytics'
-		},
-		{
-			path: '/inventoryPredictions',
-			label: 'Forecast',
-			mobileLabel: 'Inventory Forecast',
-			icon: 'forecast'
-		},
-		{ path: '/orders', label: 'Orders', mobileLabel: 'Order Sheet', icon: 'orders' },
-		{ path: '/vendorBalances', label: 'Vendors', mobileLabel: 'Vendor Balances', icon: 'vendors' }
+		{ path: '/manageItems', label: 'Items', icon: 'items' },
+		{ path: '/manageTransactions', label: 'Ledger', icon: 'ledger' },
+		{ path: '/transactionHistory', label: 'History', icon: 'history' },
+		{ path: '/transactionAnalysis', label: 'Analytics', icon: 'analytics' },
+		{ path: '/inventoryPredictions', label: 'Forecast', icon: 'forecast' },
+		{ path: '/orders', label: 'Orders', icon: 'orders' },
+		{ path: '/vendorBalances', label: 'Vendors', icon: 'vendors' }
 	];
 
 	let isOpen = $state(false);
@@ -63,6 +43,24 @@
 	const motion = $derived(prefersReducedMotion.current ? 0 : 1);
 	const panelDrop = $derived({ y: -6, duration: 180 * motion, easing: cubicOut });
 	const menuSlide = $derived({ duration: 160 * motion, easing: cubicOut });
+	const scrimFade = $derived({ duration: 180 * motion });
+
+	// The menu's Light/Dark switch. The desktop ThemeToggle stays mounted and
+	// applies the choice to the page.
+	const currentTheme = $derived($themeStore);
+	const THEMES = [
+		{ value: 'light', label: 'Light', icon: 'sun' },
+		{ value: 'dark', label: 'Dark', icon: 'moon' }
+	];
+
+	function pickTheme(theme) {
+		const scrollY = pointerScrollY;
+		pointerScrollY = null;
+		themeStore.setTheme(theme);
+		if (scrollY !== null) {
+			requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'instant' }));
+		}
+	}
 
 	const userInitials = $derived(
 		user
@@ -231,6 +229,12 @@
 		{:else if name === 'profile'}
 			<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"
 			></circle>
+		{:else if name === 'sun'}
+			<circle cx="12" cy="12" r="4.5"></circle><path
+				d="M12 1.5v2M12 20.5v2M4.6 4.6 6 6M18 18l1.4 1.4M1.5 12h2M20.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"
+			></path>
+		{:else if name === 'moon'}
+			<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
 		{:else if name === 'signout'}
 			<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"
 			></polyline><line x1="21" y1="12" x2="9" y2="12"></line>
@@ -401,6 +405,8 @@
 
 	<!-- ── Mobile panel: floats over the page and drops in toward the bar ── -->
 	{#if isOpen}
+		<!-- Dims the page under the open menu; a tap on it closes the menu (click outside). -->
+		<div class="mob-scrim" aria-hidden="true" transition:fade={scrimFade}></div>
 		<div class="mobile-panel" id="mobile-nav" transition:fly={panelDrop} bind:this={mobileMenuRef}>
 			{#if user}
 				<div class="mob-user-row">
@@ -421,7 +427,7 @@
 							onclick={closeMenu}
 						>
 							{@render navIcon(link.icon, 18)}
-							<span>{link.mobileLabel}</span>
+							<span>{link.label}</span>
 						</a>
 					{/each}
 				</div>
@@ -452,9 +458,24 @@
 				>
 			{/if}
 
+			<!-- Sits above Profile / Sign out: .mob-account is ordered after it. -->
 			<div class="mob-footer">
-				<span class="mob-footer-label">Appearance</span>
-				<ThemeToggle />
+				<span class="mob-footer-label" id="mob-appearance-label">Appearance</span>
+				<div class="mob-theme" role="radiogroup" aria-labelledby="mob-appearance-label">
+					{#each THEMES as theme (theme.value)}
+						<button
+							type="button"
+							role="radio"
+							class="mob-theme-option"
+							aria-checked={currentTheme === theme.value}
+							onpointerdown={focusWithoutScroll}
+							onclick={() => pickTheme(theme.value)}
+						>
+							{@render navIcon(theme.icon, 15)}
+							{theme.label}
+						</button>
+					{/each}
+				</div>
 			</div>
 		</div>
 	{/if}
@@ -915,16 +936,31 @@
 		transform: translateY(-4.5px) rotate(-45deg);
 	}
 
-	/* ── Mobile panel ──────────────────────────── */
+	/* ── Mobile panel: a card that drops from the bar over a dim scrim ── */
+	.mob-scrim {
+		position: absolute;
+		top: 100%;
+		left: 0;
+		right: 0;
+		height: 100dvh;
+		z-index: 99;
+		background: var(--nav-scrim);
+	}
+
 	.mobile-panel {
 		position: absolute;
 		top: 100%;
 		left: 0;
 		right: 0;
 		z-index: 100;
-		background: var(--nb-surface);
-		border-bottom: 1px solid var(--nb-border);
-		padding: 10px 12px 4px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		padding: 16px 16px 14px;
+		background: var(--container-bg);
+		border-bottom: 1px solid var(--calm-border);
+		border-radius: 0 0 18px 18px;
+		box-shadow: var(--nav-panel-shadow);
 		max-height: calc(100dvh - 60px);
 		overflow-y: auto;
 		overscroll-behavior: contain;
@@ -933,21 +969,21 @@
 	.mob-user-row {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 4px 4px 12px;
+		gap: 12px;
+		padding: 0 2px;
 	}
 
 	.mob-avatar {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 34px;
-		height: 34px;
+		width: 38px;
+		height: 38px;
 		border-radius: 50%;
 		background: var(--nb-accent);
 		color: var(--nb-avatar-fg);
-		font-size: 0.75rem;
-		font-weight: 700;
+		font-size: 0.8125rem;
+		font-weight: 600;
 		flex-shrink: 0;
 	}
 
@@ -956,27 +992,28 @@
 	}
 
 	.mob-name {
-		font-size: 0.875rem;
-		font-weight: 700;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		line-height: 1.3;
 		color: var(--nb-text);
 		margin: 0;
 	}
 
 	.mob-email {
-		font-size: 0.75rem;
-		color: var(--nb-muted);
+		font-size: 0.8125rem;
+		color: var(--calm-muted);
 		margin: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	/* Page tiles; the raised, accent-edged tile glides to the current page. */
+	/* Soft page tiles; the accent tint glides to the current page. */
 	.mob-tiles {
 		position: relative;
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 8px;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 6px;
 	}
 
 	.mob-tile {
@@ -984,46 +1021,53 @@
 		z-index: 1;
 		display: flex;
 		align-items: center;
-		gap: 9px;
-		min-height: 50px;
-		padding: 6px 11px;
-		border: 1px solid var(--nb-border);
+		gap: 10px;
+		height: 52px;
+		padding: 0 14px;
 		border-radius: 12px;
-		font-size: 0.8125rem;
-		font-weight: 600;
-		line-height: 1.25;
+		background: var(--calm-soft);
+		font-size: 0.90625rem;
+		font-weight: 500;
 		color: var(--nb-text);
 		text-decoration: none;
 		-webkit-tap-highlight-color: transparent;
 		transition:
 			background-color 0.15s ease,
-			border-color 0.15s ease;
+			color 0.15s ease;
+	}
+
+	.mob-tile span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.mob-tile :global(svg) {
 		flex-shrink: 0;
-		color: var(--nb-muted);
+		color: var(--calm-muted);
 		transition: color 0.15s ease;
 	}
 
 	@media (hover: hover) {
 		.mob-tile:hover:not(.active) {
-			background: var(--nb-hover-bg);
+			background: color-mix(in srgb, var(--calm-muted) 10%, var(--calm-soft));
 		}
 	}
 
 	.mob-tile.active {
-		background: var(--nb-raised);
-		border-color: color-mix(in srgb, var(--nb-accent) 60%, transparent);
-	}
-
-	.mob-tiles:global([data-gliding]) .mob-tile.active {
-		background: transparent;
-		border-color: transparent;
+		background: var(--nb-current-bg);
+		color: var(--nb-current-text);
+		font-weight: 600;
 	}
 
 	.mob-tile.active :global(svg) {
-		color: var(--nb-accent);
+		color: var(--nb-current-text);
+	}
+
+	/* While the tint glides, the tiles it leaves and lands on stay plain. */
+	.mob-tiles:global([data-gliding]) .mob-tile.active {
+		background: var(--calm-soft);
 	}
 
 	.mob-tile:focus-visible {
@@ -1032,19 +1076,16 @@
 	}
 
 	.mob-tile-indicator {
-		background: var(--nb-raised);
-		border: 1px solid color-mix(in srgb, var(--nb-accent) 60%, transparent);
+		background: var(--nb-current-bg);
 		border-radius: 12px;
 	}
 
-	/* Profile and sign out, side by side under the tiles */
+	/* Profile (soft) and Sign out (red text), side by side at the bottom */
 	.mob-account {
+		order: 1;
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 8px;
-		margin-top: 10px;
-		padding-top: 10px;
-		border-top: 1px solid var(--nb-border);
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 6px;
 	}
 
 	.mob-action {
@@ -1057,13 +1098,13 @@
 		padding: 0 12px;
 		margin: 0;
 		font: inherit;
-		font-size: 0.8125rem;
-		font-weight: 600;
-		color: var(--nb-muted);
+		font-size: 0.875rem;
+		font-weight: 500;
+		color: var(--nb-text);
 		text-decoration: none;
-		background: transparent;
+		background: var(--calm-soft);
 		border: none;
-		border-radius: 12px;
+		border-radius: 10px;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
 		transition:
@@ -1071,10 +1112,22 @@
 			color 0.15s ease;
 	}
 
+	.mob-action :global(svg) {
+		color: var(--calm-muted);
+	}
+
+	.mob-signout {
+		background: transparent;
+		color: var(--low-text);
+	}
+
+	.mob-signout :global(svg) {
+		color: currentColor;
+	}
+
 	@media (hover: hover) {
 		.mob-action:hover {
-			background: var(--nb-hover-bg);
-			color: var(--nb-text);
+			background: color-mix(in srgb, var(--calm-muted) 10%, var(--calm-soft));
 		}
 
 		.mob-signout:hover {
@@ -1095,19 +1148,20 @@
 	.mob-login {
 		display: flex;
 		align-items: center;
-		height: 48px;
+		height: 52px;
 		padding: 0 14px;
-		border: 1px solid var(--nb-border);
 		border-radius: 12px;
-		font-size: 0.875rem;
-		font-weight: 600;
+		background: var(--calm-soft);
+		font-size: 0.90625rem;
+		font-weight: 500;
 		color: var(--nb-text);
 		text-decoration: none;
 	}
 
 	.mob-login.active {
-		background: var(--nb-raised);
-		border-color: color-mix(in srgb, var(--nb-accent) 60%, transparent);
+		background: var(--nb-current-bg);
+		color: var(--nb-current-text);
+		font-weight: 600;
 	}
 
 	.mob-login:focus-visible {
@@ -1119,15 +1173,63 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 12px 10px;
-		margin-top: 10px;
-		border-top: 1px solid var(--nb-border);
+		gap: 12px;
+		padding: 12px 2px 0;
+		border-top: 1px solid var(--calm-border);
 	}
 
 	.mob-footer-label {
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: var(--nb-muted);
+		font-size: 0.84375rem;
+		color: var(--calm-muted);
+	}
+
+	/* Light / Dark: a soft tray with the current option raised */
+	.mob-theme {
+		display: inline-flex;
+		gap: 2px;
+		padding: 3px;
+		border-radius: 10px;
+		background: var(--calm-soft);
+	}
+
+	.mob-theme-option {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 38px;
+		min-height: 0;
+		padding: 0 14px;
+		margin: 0;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		font: inherit;
+		font-size: 0.84375rem;
+		font-weight: 500;
+		color: var(--calm-muted);
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			background-color 0.15s ease,
+			color 0.15s ease,
+			box-shadow 0.15s ease;
+	}
+
+	.mob-theme-option[aria-checked='true'] {
+		background: var(--container-bg);
+		color: var(--nb-text);
+		box-shadow:
+			var(--nav-option-shadow),
+			0 0 0 1px var(--calm-border);
+	}
+
+	.mob-theme-option:focus {
+		outline: none;
+	}
+
+	.mob-theme-option:focus-visible {
+		outline: 2px solid var(--nb-accent);
+		outline-offset: 2px;
 	}
 
 	/* ── Responsive ────────────────────────────── */
@@ -1145,7 +1247,8 @@
 		.burger {
 			display: none;
 		}
-		.mobile-panel {
+		.mobile-panel,
+		.mob-scrim {
 			display: none !important;
 		}
 	}

@@ -8,10 +8,9 @@ vi.mock('./stockReviews', () => ({
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock Firestore so we can assert the SHAPE of the queries this module builds.
-// The history page is only fast because the query is scoped — to one CNE
-// season, and to the selected type filter — rather than fetching a superset and
-// narrowing it in the browser. That contract is invisible at runtime until the
-// ledger is large, so it is pinned here.
+// The history query is scoped to one CNE season, and a type filter narrows
+// that loaded season in the browser without a new read. That contract is
+// invisible at runtime until the ledger is large, so it is pinned here.
 const mocks = vi.hoisted(() => ({
 	onSnapshot: vi.fn(),
 	getDocs: vi.fn(),
@@ -123,52 +122,68 @@ describe('createSeasonHistoryFeed', () => {
 		expect([...fields]).toEqual(['timestamp']);
 	});
 
-	it('applies a stock filter in the query rather than leaving it to the caller', () => {
+	/** Show a season, deliver these rows, and return the ids of each delivery. */
+	const deliver = (filter, docs) => {
+		const received = [];
+		showSeason({ year: 2026, filter }, (rows) => received.push(rows.map((row) => row.id)));
+		mocks.onSnapshot.mock.calls.at(-1)[1]({ docs });
+		return received;
+	};
+
+	const mixedDocs = () => [
+		docSnap('added', rawTxn()),
+		docSnap('removed', rawTxn({ type: 'remove', previousCount: 9, newCount: 4 })),
+		docSnap('created', rawTxn({ event: 'itemCreated', type: 'add' })),
+		docSnap('deleted', rawTxn({ event: 'itemDeleted', type: 'remove' })),
+		docSnap('legacy', rawTxn({ event: undefined })),
+		docSnap('vendor', rawTxn({ event: 'vendorMovement', type: 'remove' }))
+	];
+
+	it('queries only the season range, even with a filter, so no composite index is needed', () => {
 		showSeason({ year: 2026, filter: 'add' });
-
-		const wheres = wheresOf(mocks.onSnapshot.mock.calls[0]);
-		expect(wheres).toContainEqual({
-			kind: 'where',
-			field: 'event',
-			op: '==',
-			value: 'countChange'
-		});
-		expect(wheres).toContainEqual({ kind: 'where', field: 'type', op: '==', value: 'add' });
-	});
-
-	it('filters lifecycle events on event alone', () => {
-		showSeason({ year: 2026, filter: 'itemDeleted' });
-
-		const equality = wheresOf(mocks.onSnapshot.mock.calls[0]).filter((c) => c.op === '==');
-		expect(equality).toEqual([{ kind: 'where', field: 'event', op: '==', value: 'itemDeleted' }]);
-	});
-
-	it('never filters on type without also pinning event', () => {
-		// itemCreated rows carry type 'add', so a bare type match would show item
-		// creations under "Stock added".
-		showSeason({ year: 2026, filter: 'add' });
-
-		expect(wheresOf(mocks.onSnapshot.mock.calls[0]).some((c) => c.field === 'event')).toBe(true);
-	});
-
-	it('orders equality filters before the range, matching the deployed index', () => {
-		// Firestore composite indexes are field-ordered: (event, type, timestamp).
-		// Emitting the range first would not match firestore.indexes.json.
-		showSeason({ year: 2026, filter: 'remove' });
 
 		expect(wheresOf(mocks.onSnapshot.mock.calls[0]).map((c) => c.field)).toEqual([
-			'event',
-			'type',
 			'timestamp',
 			'timestamp'
 		]);
+	});
+
+	it('filters stock changes on event and type, so item creations are not "Stock added"', () => {
+		expect(deliver('add', mixedDocs()).at(-1)).toEqual(['added']);
+		expect(deliver('remove', mixedDocs()).at(-1)).toEqual(['removed']);
+	});
+
+	it('filters lifecycle and vendor rows on event alone', () => {
+		expect(deliver('itemCreated', mixedDocs()).at(-1)).toEqual(['created']);
+		expect(deliver('itemDeleted', mixedDocs()).at(-1)).toEqual(['deleted']);
+		expect(deliver('vendorMovement', mixedDocs()).at(-1)).toEqual(['vendor']);
+	});
+
+	it('switches filter within a season from the loaded rows, with no new query', () => {
+		const received = [];
+		const feed = showSeason({ year: 2026 }, (rows) => received.push(rows.map((row) => row.id)));
+		mocks.onSnapshot.mock.calls[0][1]({ docs: mixedDocs() });
+		feed.show({ year: 2026, filter: 'itemDeleted' });
+		feed.show({ year: 2026, filter: '' });
+
+		expect(mocks.onSnapshot).toHaveBeenCalledTimes(1);
+		expect(received.at(-2)).toEqual(['deleted']);
+		expect(received.at(-1)).toHaveLength(6);
+	});
+
+	it('opens a fresh query on the next show after the ledger listener fails', () => {
+		const feed = showSeason({ year: 2026 }, () => {}, vi.fn());
+		mocks.onSnapshot.mock.calls[0][2]({ code: 'unavailable' });
+		feed.show({ year: 2026 });
+
+		expect(mocks.onSnapshot).toHaveBeenCalledTimes(2);
 	});
 
 	it('always queries newest-first, leaving "oldest" to a local reverse', () => {
 		// The season arrives whole, so reversing it is exactly the ascending query,
 		// and switching order costs no new read.
 		const feed = showSeason({ year: 2026 });
-		feed.show({ year: 2026, filter: 'add' });
+		feed.show({ year: 2025, filter: 'add' });
 
 		for (const call of mocks.onSnapshot.mock.calls) {
 			expect(constraintsOf(call).filter((c) => c.kind === 'orderBy')).toEqual([
@@ -262,10 +277,11 @@ describe('createSeasonHistoryFeed', () => {
 		expect(onError).toHaveBeenCalledWith({ code: 'unavailable' });
 		expect(received).toEqual([]);
 
+		// The rows already held are delivered once the restarted reviews arrive.
 		feed.show({ year: 2026 });
-		mocks.onSnapshot.mock.calls[1][1]({ docs: [docSnap('txn-1', rawTxn())] });
 		expect(subscribeStockHistoryReviews).toHaveBeenCalledTimes(2);
-		expect(received).toHaveLength(1);
+		expect(mocks.onSnapshot).toHaveBeenCalledTimes(1);
+		expect(received.at(-1).map((row) => row.id)).toEqual(['txn-1']);
 	});
 
 	it('reads the active group on every show, so another workspace gets its own reviews', () => {

@@ -425,6 +425,22 @@ describe('sortForDisplay', () => {
 		]);
 	});
 
+	it('puts running-low items first, furthest below their alert leading', () => {
+		const withAlert = (name, count, lowCount) => ({ ...dry(name, count), lowCount });
+		const items = [
+			withAlert('apples', 10, 4),
+			withAlert('bread', 3, 3),
+			withAlert('cups', 1, 4),
+			withAlert('dates', 0, 0)
+		];
+		expect(names(sortForDisplay(items, 'lowFirst', true, 'all'))).toEqual([
+			'cups',
+			'bread',
+			'apples',
+			'dates'
+		]);
+	});
+
 	it('sorts by name alone with no filter', () => {
 		expect(names(sortForDisplay(pantry, 'name', true, 'all'))).toEqual([
 			'#100',

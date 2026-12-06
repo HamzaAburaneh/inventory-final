@@ -80,13 +80,12 @@ export function availableYears(earliestYear, latestYear) {
 }
 
 /**
- * Express a type filter as field equality matches a Firestore query can apply.
+ * Express a type filter as stored-field equality matches.
  *
- * These filters used to be answered by downloading the whole ledger and
- * filtering in JS, which cost one read per record in the group. Firestore can
- * apply them itself for the price of the rows you actually show — but only
- * over fields that are written down, which is why `event` had to be backfilled
- * onto legacy rows (see src/scripts/backfill-transaction-events.js).
+ * The history feed applies these to the season it has loaded (see
+ * createSeasonHistoryFeed). They only match fields that are written down, which
+ * is why `event` had to be backfilled onto legacy rows
+ * (see src/scripts/backfill-transaction-events.js).
  *
  * Stock filters have to pin `event` as well as `type`: an itemCreated row is
  * written with type 'add' and an itemDeleted row with type 'remove'
@@ -95,7 +94,7 @@ export function availableYears(earliestYear, latestYear) {
  *
  * Transfers are the exception: reviewed historical transfers stay stored as
  * their original countChange rows (the ledger is never rewritten), so the
- * season is loaded whole and narrowed by matchesHistoryFilter instead.
+ * season is narrowed by matchesHistoryFilter instead.
  * @param {string} filter - '' | 'add' | 'remove' | 'itemCreated' | 'itemDeleted' | 'stockTransfer' | 'vendorMovement'.
  * @returns {Array<[string, string]>} `[field, value]` pairs; empty for no filter.
  */
@@ -213,7 +212,7 @@ export function isMissingIndexError(error) {
  * Calendar-day bucket key for a transaction timestamp.
  *
  * Local-time based, so a day boundary matches what the user sees on their own
- * clock. Shared between the timeline (which groups rows) and the page (which
+ * clock. Shared between the history table (which groups rows) and the page (which
  * counts them) so the two can never disagree about which day a row falls in.
  * @param {Date | string | number} date - The transaction timestamp.
  * @returns {string} A key identifying that calendar day.
@@ -226,7 +225,7 @@ export function transactionDayKey(date) {
 /**
  * Count transactions per calendar day.
  *
- * The timeline renders one page at a time, so counting the rows it was handed
+ * The history table renders one page at a time, so counting the rows it was handed
  * would report "however many of that day's changes landed on this page" — which
  * is why a day showing 65 changes read as "10 changes" on a 10-per-page view.
  * Counting over the whole filtered set instead gives the day its real total.

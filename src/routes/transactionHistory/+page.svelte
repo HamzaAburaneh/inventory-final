@@ -7,7 +7,9 @@
 		countTransactionsByDay,
 		currentSeasonYear
 	} from '../../lib/transactionHistory';
-	import TransactionTimeline from '../../components/TransactionTimeline.svelte';
+	import HistoryTable from '../../components/HistoryTable.svelte';
+	import HistoryTypeIcon from '../../components/HistoryTypeIcon.svelte';
+	import { formatSigned } from '../../lib/historyRows.js';
 	import { isInventoryMovement } from '../../lib/stockHistory.js';
 	import TableSkeleton from '../../components/TableSkeleton.svelte';
 	import Pagination from '../../components/Pagination.svelte';
@@ -17,6 +19,8 @@
 	import { createSeasonHistory } from '../../lib/runes/seasonHistory.svelte.js';
 	import { itemStore } from '../../stores/itemStore';
 	import { onMount } from 'svelte';
+	import { fade } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
 
 	function transactionEvent(transaction) {
 		return transaction.event ?? 'countChange';
@@ -53,17 +57,24 @@
 	const search = createSearchState();
 	const searchTermValue = $derived(search.term);
 
-	// Icons match the ones TransactionTimeline puts on the rows themselves, so a
-	// filter and the rows it produces are recognisably the same thing.
+	// Each filter carries the icon and colour of the rows it produces (`kind`, as
+	// historyKind in lib/historyRows.js names them).
 	const typeFilters = [
-		{ value: '', label: 'All', icon: '' },
-		{ value: 'add', label: 'Stock added', icon: 'fa-arrow-up' },
-		{ value: 'remove', label: 'Stock removed', icon: 'fa-arrow-down' },
-		{ value: 'itemCreated', label: 'New items', icon: 'fa-box-open' },
-		{ value: 'itemDeleted', label: 'Deleted items', icon: 'fa-trash-can' },
-		{ value: 'stockTransfer', label: 'Transfers', icon: 'fa-arrows-left-right' },
-		{ value: 'vendorMovement', label: 'Vendors', icon: 'fa-handshake' }
+		{ value: '', label: 'All', kind: '' },
+		{ value: 'add', label: 'Added', kind: 'add' },
+		{ value: 'remove', label: 'Removed', kind: 'remove' },
+		{ value: 'itemCreated', label: 'New', kind: 'created' },
+		{ value: 'itemDeleted', label: 'Deleted', kind: 'deleted' },
+		{ value: 'stockTransfer', label: 'Transfers', kind: 'transfer' },
+		{ value: 'vendorMovement', label: 'Vendors', kind: 'vendor' }
 	];
+
+	const pageFade = $derived({ duration: prefersReducedMotion.current ? 0 : 220 });
+
+	// Replays the rows' quick rise whenever a different set is shown.
+	const viewKey = $derived(
+		`${selectedYear}:${typeFilter}:${sortNewest}:${$currentPage}:${$itemsPerPage}:${searchTermValue}`
+	);
 
 	// The feed delivers the whole season newest first, so "Oldest" is the same rows
 	// reversed and switching needs no new query. It is reversed before pairs are
@@ -77,9 +88,8 @@
 	// that owns both today. The stored rows are unchanged and still go to CSV.
 	const displayTransactions = $derived(combineHistoricalTransfers(orderedTransactions, $itemStore));
 
-	// Firestore already applied the year and the type filter, so only the search
-	// term is left to apply here — it has no server-side equivalent, since
-	// Firestore cannot match a substring.
+	// The feed already applied the season and the type filter, so only the
+	// search term is left to apply here.
 	const filteredTransactions = $derived.by(() => {
 		if (!searchTermValue) return displayTransactions;
 		const lowerSearchTerm = searchTermValue.toLowerCase();
@@ -101,6 +111,11 @@
 		}
 		return { total: filteredTransactions.length, net: added + removed, added, removed };
 	});
+
+	// What the header's totals cover, shown from its (i).
+	const scopeNote = $derived(
+		`Added and removed totals leave out transfers, merges and confirmed historical transfers. Figures cover ${typeFilter || searchTermValue ? 'every matching record' : 'every record'} in the ${selectedYear} season (Aug 15 – Sep 15).`
+	);
 
 	$effect(() => {
 		setTotalItems(filteredTransactions.length);
@@ -231,6 +246,12 @@
 		setCurrentPage(1);
 	}
 
+	// Clicking an item's name searches for it, listing every record of that item.
+	function pickItem(name) {
+		search.setTerm(name);
+		setCurrentPage(1);
+	}
+
 	function setTypeFilter(value) {
 		if (value === typeFilter) return;
 		typeFilter = value;
@@ -243,12 +264,6 @@
 		// still makes "Oldest" mean the oldest of the season, not of a partial set.
 		sortNewest = !sortNewest;
 		setCurrentPage(1);
-	}
-
-	function formatSigned(value) {
-		if (value > 0) return `+${value}`;
-		if (value < 0) return `\u2212${Math.abs(value)}`;
-		return '0';
 	}
 
 	// Export the full filtered/sorted set (not just the current page) as CSV. The
@@ -303,18 +318,18 @@
 </script>
 
 <svelte:head>
-	<title>Transaction History</title>
+	<title>History</title>
 </svelte:head>
 
 {#if !ready}
 	<TableSkeleton />
 {:else}
 	<div class="page-container">
-		<div class="history-section">
-			<div class="history-header">
-				<div class="history-heading">
-					<h2 class="history-title">Transaction history</h2>
-					<p class="history-sub">
+		<header class="page-head" in:fade|global={pageFade}>
+			<div class="title-block">
+				<h1>History</h1>
+				<p class="summary">
+					<span class="summary-count">
 						{#if searchTermValue || typeFilter}
 							{filteredTransactions.length.toLocaleString()} of {history.transactions.length.toLocaleString()}
 							records in the {selectedYear} season
@@ -322,676 +337,798 @@
 							{history.transactions.length.toLocaleString()}
 							{history.transactions.length === 1 ? 'record' : 'records'} in the {selectedYear} season
 						{/if}
-						{#if !history.received}
-							<span class="scope-note"><i class="fas fa-circle-notch fa-spin"></i> loading…</span>
-						{/if}
-					</p>
-				</div>
-				<button
-					class="export-button"
-					onclick={exportCsv}
-					disabled={sortedTransactions.length === 0}
+					</span>
+					{#if history.received}
+						<span class="sep count-sep" aria-hidden="true">·</span>
+						<span class="net">net {formatSigned(stats.net)}</span>
+						<span class="sep" aria-hidden="true">·</span>
+						<span class="pos">{formatSigned(stats.added)} added</span>
+						<span class="sep" aria-hidden="true">·</span>
+						<span class="neg">{formatSigned(stats.removed)} removed</span>
+						<button type="button" class="info-tip" aria-label={scopeNote}>
+							<svg
+								width="15"
+								height="15"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								aria-hidden="true"
+								><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5"></path><circle
+									cx="12"
+									cy="7.6"
+									r="0.6"
+									fill="currentColor"
+								></circle></svg
+							>
+							<span class="tip" aria-hidden="true">{scopeNote}</span>
+						</button>
+					{:else}
+						<span class="sep" aria-hidden="true">·</span>
+						<span class="loading">Loading…</span>
+					{/if}
+				</p>
+			</div>
+			<button
+				type="button"
+				class="export-btn"
+				onclick={exportCsv}
+				disabled={sortedTransactions.length === 0}
+			>
+				<svg
+					width="16"
+					height="16"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2.2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+					><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg
 				>
-					<i class="fas fa-download"></i>
-					<span>Export</span>
-				</button>
-			</div>
+				Export<span class="csv-word">&nbsp;CSV</span>
+			</button>
+		</header>
 
-			<div class="stats-grid">
-				<div class="stat-card">
-					<div class="stat-label"><i class="fas fa-clock-rotate-left"></i> Total</div>
-					<div class="stat-value">{stats.total.toLocaleString()}</div>
-				</div>
-				<div class="stat-card">
-					<div class="stat-label"><i class="fas fa-arrow-trend-up"></i> Net change</div>
-					<div class="stat-value" class:pos={stats.net > 0} class:neg={stats.net < 0}>
-						{formatSigned(stats.net)}
-					</div>
-				</div>
-				<div class="stat-card">
-					<div class="stat-label"><i class="fas fa-arrow-up"></i> Added</div>
-					<div class="stat-value pos">{formatSigned(stats.added)}</div>
-				</div>
-				<div class="stat-card">
-					<div class="stat-label"><i class="fas fa-arrow-down"></i> Removed</div>
-					<div class="stat-value neg">{formatSigned(stats.removed)}</div>
-				</div>
-			</div>
+		{#if history.indexPending}
+			<p class="notice" role="alert">
+				This filter needs a database index that is still building. It usually takes a few minutes.
+				<button type="button" class="notice-link" onclick={startSubscription}>Retry</button>
+			</p>
+		{:else if history.loadFailed}
+			<p class="notice" role="alert">
+				Couldn't load the {selectedYear} season.
+				<button type="button" class="notice-link" onclick={startSubscription}>Retry</button>
+			</p>
+		{/if}
 
-			{#if history.indexPending}
-				<p class="stats-scope scope-error">
-					<i class="fas fa-triangle-exclamation"></i>
-					This filter needs a database index that is still building. It usually takes a few minutes —
-					try again shortly.
-					<button class="scope-link" onclick={startSubscription}>Retry</button>
-				</p>
-			{:else if history.loadFailed}
-				<p class="stats-scope scope-error">
-					<i class="fas fa-triangle-exclamation"></i>
-					Couldn't load the {selectedYear} season.
-					<button class="scope-link" onclick={startSubscription}>Retry</button>
-				</p>
-			{:else}
-				<p class="stats-scope">
-					Movement totals exclude transfers, merges and confirmed historical transfers. Figures
-					cover {typeFilter || searchTermValue ? 'every matching record' : 'every record'} in the {selectedYear}
-					season (Aug 15 – Sep 15).
-				</p>
-			{/if}
-
+		<div class="board" in:fade|global={pageFade}>
 			<div class="toolbar">
 				<div class="toolbar-search">
-					<SearchBar searchValue={searchTermValue} onSearch={handleSearch} onClear={handleClear} />
+					<SearchBar
+						variant="calm"
+						placeholder="Search items"
+						searchValue={searchTermValue}
+						onSearch={handleSearch}
+						onClear={handleClear}
+					/>
 				</div>
-				<div class="segmented" role="group" aria-label="Filter by change type">
+				<div class="type-filter" role="group" aria-label="Filter by change type">
 					{#each typeFilters as option (option.value)}
 						<button
-							class="segment"
-							class:active={typeFilter === option.value}
-							data-filter={option.value}
+							type="button"
+							class="type-btn"
+							data-kind={option.kind || 'all'}
 							aria-pressed={typeFilter === option.value}
 							onclick={() => setTypeFilter(option.value)}
 						>
-							{#if option.icon}
-								<i class="fas {option.icon}" aria-hidden="true"></i>
+							{#if option.kind}
+								<span class="type-btn-icon"><HistoryTypeIcon kind={option.kind} size={14} /></span>
 							{/if}
-							<span>{option.label}</span>
+							{option.label}
 						</button>
 					{/each}
 				</div>
-				<button class="sort-button" onclick={toggleSort} aria-label="Toggle sort order">
-					<i class="fas {sortNewest ? 'fa-arrow-down-wide-short' : 'fa-arrow-up-wide-short'}"></i>
-					<span>{sortNewest ? 'Newest' : 'Oldest'}</span>
-				</button>
-			</div>
-
-			<div class="season-bar">
-				<span class="year-label" id="season-label">Season</span>
-				<div class="season-select" bind:this={seasonEl}>
+				<div class="toolbar-end">
+					<div class="season-select" bind:this={seasonEl}>
+						<button
+							type="button"
+							class={['season-trigger', { open: seasonOpen }]}
+							aria-haspopup="listbox"
+							aria-expanded={seasonOpen}
+							aria-label={`Season: ${selectedYear}`}
+							onclick={() => (seasonOpen = !seasonOpen)}
+							onkeydown={onTriggerKeydown}
+						>
+							<svg
+								class="muted-icon"
+								width="15"
+								height="15"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+								><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4"
+								></path><path d="M8 3v4"></path><path d="M3 11h18"></path></svg
+							>
+							<span>{selectedYear} season</span>
+							<svg
+								class="muted-icon chevron"
+								width="12"
+								height="12"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg
+							>
+						</button>
+						{#if seasonOpen}
+							<div
+								class="season-list"
+								role="listbox"
+								aria-label="Season"
+								transition:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }}
+							>
+								{#each yearOptions as year (year)}
+									<button
+										type="button"
+										role="option"
+										class={['season-option', { selected: year === selectedYear }]}
+										aria-selected={year === selectedYear}
+										data-season={year}
+										onclick={() => chooseYear(year)}
+										onkeydown={onOptionKeydown}
+									>
+										<span>{year} season</span>
+										{#if year === selectedYear}
+											<svg
+												width="14"
+												height="14"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="2.4"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg
+											>
+										{/if}
+									</button>
+								{/each}
+							</div>
+						{/if}
+					</div>
 					<button
 						type="button"
-						class="season-trigger"
-						class:open={seasonOpen}
-						aria-haspopup="listbox"
-						aria-expanded={seasonOpen}
-						aria-labelledby="season-label season-value"
-						onclick={() => (seasonOpen = !seasonOpen)}
-						onkeydown={onTriggerKeydown}
+						class="sort-btn"
+						onclick={toggleSort}
+						aria-label={sortNewest
+							? 'Sorted newest first. Switch to oldest first'
+							: 'Sorted oldest first. Switch to newest first'}
 					>
-						<span id="season-value">{selectedYear}</span>
-						<i class="fas fa-chevron-down" aria-hidden="true"></i>
+						<svg
+							class={['muted-icon', { flipped: !sortNewest }]}
+							width="15"
+							height="15"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							aria-hidden="true"
+							><path d="M3 6h18"></path><path d="M6 12h12"></path><path d="M10 18h4"></path></svg
+						>
+						{sortNewest ? 'Newest first' : 'Oldest first'}
 					</button>
-					{#if seasonOpen}
-						<div class="season-list" role="listbox" aria-labelledby="season-label">
-							{#each yearOptions as year (year)}
-								<button
-									type="button"
-									role="option"
-									class="season-option"
-									class:selected={year === selectedYear}
-									aria-selected={year === selectedYear}
-									data-season={year}
-									onclick={() => chooseYear(year)}
-									onkeydown={onOptionKeydown}
-								>
-									<span>{year}</span>
-									{#if year === selectedYear}
-										<i class="fas fa-check" aria-hidden="true"></i>
-									{/if}
-								</button>
-							{/each}
-						</div>
-					{/if}
 				</div>
 			</div>
 
-			<div class="timeline-section">
+			<section class="history-card" aria-label="Records">
 				{#if history.received && filteredTransactions.length === 0}
-					<p class="empty-state">No transactions found.</p>
+					<p class="empty-state">No records match.</p>
 				{:else}
-					<TransactionTimeline transactions={paginatedTransactions} {dayCounts} />
+					<HistoryTable
+						transactions={paginatedTransactions}
+						{dayCounts}
+						{viewKey}
+						{sortNewest}
+						onToggleSort={toggleSort}
+						onPickItem={pickItem}
+					/>
 				{/if}
-			</div>
-
-			<div class="pagination-section">
-				<Pagination store={paginationStore} />
-			</div>
+				<div class="pagination-row">
+					<Pagination store={paginationStore} variant="calm" />
+				</div>
+			</section>
 		</div>
 	</div>
 {/if}
 
 <style>
 	.page-container {
-		max-width: 95%;
-		margin: 0 auto;
-		padding: 1rem;
-		min-height: 100vh;
-		width: 100%;
-	}
-
-	.history-section {
-		background: var(--container-bg);
-		border-radius: var(--border-radius);
-		padding: 0;
-		box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-		border: 1px solid var(--table-border-color);
-		overflow: hidden;
-	}
-
-	.history-header {
-		background: var(--table-header-bg);
-		padding: 0.85rem 1.25rem;
-		border-bottom: 1px solid var(--table-border-color);
 		display: flex;
-		justify-content: space-between;
-		align-items: center;
+		flex-direction: column;
+		gap: 24px;
+		width: 100%;
+		max-width: 1280px;
+		min-height: 100vh;
+		margin: 0 auto;
+		padding: 40px 32px 64px;
+		background: var(--background-color);
+	}
+
+	/* Header: title and summary on the left, Export on the right (as Manage Items). */
+	.page-head {
+		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem 1rem;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 16px;
 	}
 
-	.history-title {
+	.title-block {
+		min-width: 0;
+	}
+
+	.page-head h1 {
 		margin: 0;
-		font-size: 1.15rem;
-		font-weight: var(--font-weight-bold);
+		font-size: 28px;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+		line-height: 1.2;
 		color: var(--text-color);
-		letter-spacing: -0.025em;
 	}
 
-	.history-sub {
-		margin: 0.15rem 0 0;
-		font-size: 0.78rem;
-		color: var(--text-color-dimmed);
+	.summary {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: 6px;
+		margin: 4px 0 0;
+		font-size: 14px;
+		color: var(--calm-muted);
+		font-variant-numeric: tabular-nums;
 	}
 
-	.scope-note {
-		margin-left: 0.35rem;
-		color: var(--text-color-dimmed);
+	.summary .sep {
+		color: var(--calm-faint);
 	}
 
-	.scope-link {
-		margin-left: 0.4rem;
-		padding: 0;
-		font-size: inherit;
+	.summary .net {
+		color: var(--text-color);
+		font-weight: 600;
+	}
+
+	.summary .pos {
+		color: var(--event-add);
 		font-weight: 500;
-		color: var(--link-color);
+	}
+
+	.summary .neg {
+		color: var(--event-remove);
+		font-weight: 500;
+	}
+
+	/* What the totals cover, on hover or focus of the small (i). */
+	.info-tip {
+		position: relative;
+		display: inline-flex;
+		margin-left: 2px;
+		padding: 0;
+		border: 0;
 		background: none;
-		border: none;
-		min-height: 0;
-		text-decoration: underline;
-		cursor: pointer;
+		font: inherit;
+		border-radius: 50%;
+		color: var(--calm-faint);
+		cursor: help;
+		outline: none;
 	}
 
-	.scope-link:hover {
-		text-decoration-thickness: 2px;
+	.info-tip:hover,
+	.info-tip:focus-visible {
+		color: var(--calm-muted);
 	}
 
-	.scope-error {
-		color: var(--danger-text);
+	.info-tip:focus-visible {
+		box-shadow: 0 0 0 2px var(--add-item-color);
 	}
 
-	.stats-scope {
-		margin: 0;
-		padding: 0 1.25rem 0.9rem;
-		font-size: 0.72rem;
-		color: var(--text-color-dimmed);
-		border-bottom: 1px solid var(--table-border-color);
+	.tip {
+		position: absolute;
+		left: 50%;
+		top: calc(100% + 8px);
+		z-index: 60;
+		width: 300px;
+		max-width: calc(100vw - 32px);
+		padding: 8px 10px;
+		border-radius: 8px;
+		background: var(--text-color);
+		color: var(--container-bg);
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1.45;
+		opacity: 0;
+		pointer-events: none;
+		transform: translate(-50%, -4px);
+		transition:
+			opacity 0.15s ease,
+			transform 0.15s ease;
 	}
 
-	.export-button {
+	.info-tip:hover .tip,
+	.info-tip:focus-visible .tip {
+		opacity: 1;
+		transform: translate(-50%, 0);
+	}
+
+	.export-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.45rem;
-		font-size: 0.82rem;
+		gap: 6px;
+		height: 40px;
+		min-height: 40px;
+		padding: 0 16px 0 14px;
+		border: none;
+		border-radius: 10px;
+		background: var(--add-item-color);
+		color: var(--add-item-on);
+		font: inherit;
+		font-size: 14px;
 		font-weight: 500;
-		color: var(--text-color);
-		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		padding: 0.45rem 0.8rem;
-		border-radius: var(--border-radius);
-		min-height: 0;
+		white-space: nowrap;
+		cursor: pointer;
 		transition:
 			background-color 0.15s ease-out,
-			border-color 0.15s ease-out;
+			transform 0.12s ease-out;
 	}
 
-	.export-button:hover:not(:disabled) {
-		background: var(--hover-bg-color);
-		border-color: var(--hover-border-color);
+	.export-btn:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--add-item-color) 88%, var(--shade-base));
 	}
 
-	.export-button:disabled {
+	.export-btn:active:not(:disabled) {
+		transform: scale(0.98);
+	}
+
+	.export-btn:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
 	}
 
-	.stats-grid {
-		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		gap: 0.625rem;
-		/* The scope caption sits directly below and carries the section's bottom
-		   border, so this must not draw one too. */
-		padding: 1rem 1.25rem 0.6rem;
+	.export-btn:focus {
+		outline: none;
 	}
 
-	.stat-card {
-		background: var(--table-header-bg);
-		border: 1px solid var(--table-border-color);
+	.export-btn:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 2px;
+	}
+
+	.notice {
+		margin: 0;
+		padding: 10px 14px;
 		border-radius: 10px;
-		padding: 0.7rem 0.8rem;
+		background: color-mix(in srgb, var(--event-remove) var(--tint-pct), var(--container-bg));
+		color: var(--low-text);
+		font-size: 13px;
 	}
 
-	.stat-label {
-		font-size: 0.72rem;
-		font-weight: 500;
-		color: var(--text-color-dimmed);
+	.notice-link {
+		min-height: 0;
+		margin-left: 6px;
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		font-weight: 600;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+
+	/* The toolbar and the records card read as one card on desktop. */
+	.board {
 		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-	}
-
-	.stat-value {
-		font-size: 1.35rem;
-		font-weight: 700;
-		margin-top: 0.25rem;
-		letter-spacing: -0.02em;
-		color: var(--text-color);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.stat-value.pos {
-		color: var(--event-add);
-	}
-
-	.stat-value.neg {
-		color: var(--event-remove);
+		flex-direction: column;
 	}
 
 	.toolbar {
 		display: flex;
-		align-items: center;
-		gap: 0.625rem;
-		padding: 0.75rem 1.25rem;
-		border-bottom: 1px solid var(--table-border-color);
 		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
+		padding: 14px 16px;
+		background: var(--container-bg);
+		border: 1px solid var(--calm-border);
+		border-bottom-color: var(--calm-border);
+		border-radius: 14px 14px 0 0;
 	}
 
 	.toolbar-search {
-		flex: 1;
-		min-width: 180px;
+		flex: 0 1 260px;
+		min-width: 200px;
 	}
 
-	/* Discrete bordered chips rather than one shared slab — they match
-	   .sort-button and .export-button, so the whole toolbar reads as one family
-	   of controls instead of a segmented control sitting next to two buttons. */
-	.segmented {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-	}
-
-	.segment {
+	/* Type filter: a soft tray; the pressed type takes its colour's tint. */
+	.type-filter {
 		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-		font-size: 0.78rem;
-		font-weight: 500;
-		color: var(--text-color);
-		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		padding: 0.3rem 0.8rem 0.3rem 0.35rem;
-		border-radius: var(--border-radius);
-		min-height: 0;
-		transition:
-			background-color 0.15s ease-out,
-			border-color 0.15s ease-out,
-			color 0.15s ease-out;
+		flex-wrap: wrap;
+		gap: 2px;
+		padding: 3px;
+		border-radius: 10px;
+		background: var(--calm-soft);
 	}
 
-	/* The same tinted square the timeline puts on every row (.row-ic), scaled down:
-	   a filter chip and the rows it produces then carry an identical badge. The
-	   fixed box also stops a trash can and an arrow — different glyph widths — from
-	   landing each label on a different x. */
-	.segment i {
-		flex: none;
+	.type-btn {
+		--kind: var(--add-item-color);
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 1.4rem;
-		height: 1.4rem;
-		border-radius: 6px;
-		font-size: 0.68rem;
-	}
-
-	.segment[data-filter='add'] i {
-		background: var(--event-add-bg);
-		color: var(--event-add);
-	}
-
-	.segment[data-filter='remove'] i {
-		background: var(--event-remove-bg);
-		color: var(--event-remove);
-	}
-
-	.segment[data-filter='itemCreated'] i {
-		background: var(--event-create-bg);
-		color: var(--event-create);
-	}
-
-	.segment[data-filter='itemDeleted'] i {
-		background: var(--event-delete-bg);
-		color: var(--event-delete);
-	}
-
-	.segment:hover:not(.active) {
-		background: var(--hover-bg-color);
-		border-color: var(--hover-border-color);
-	}
-
-	.segment[data-filter=''] {
-		padding: 0.45rem 0.8rem;
-	}
-
-	.segment.active {
-		background: var(--add-item-color);
-		border-color: var(--add-item-color);
-		color: var(--add-item-on);
-	}
-
-	.sort-button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-		font-size: 0.78rem;
-		font-weight: 500;
-		color: var(--text-color);
-		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		padding: 0.45rem 0.8rem;
-		border-radius: var(--border-radius);
+		gap: 6px;
+		height: 34px;
 		min-height: 0;
+		padding: 0 11px;
+		border: none;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--calm-muted);
+		font: inherit;
+		font-size: 13px;
+		font-weight: 500;
+		white-space: nowrap;
+		cursor: pointer;
 		transition:
 			background-color 0.15s ease-out,
-			border-color 0.15s ease-out;
+			color 0.15s ease-out,
+			box-shadow 0.15s ease-out;
 	}
 
-	.sort-button:hover {
-		background: var(--hover-bg-color);
-		border-color: var(--hover-border-color);
+	.type-btn[data-kind='add'] {
+		--kind: var(--event-add);
+	}
+	.type-btn[data-kind='remove'] {
+		--kind: var(--event-remove);
+	}
+	.type-btn[data-kind='created'] {
+		--kind: var(--event-create);
+	}
+	.type-btn[data-kind='deleted'] {
+		--kind: var(--calm-muted);
+	}
+	.type-btn[data-kind='transfer'] {
+		--kind: var(--event-transfer);
+	}
+	.type-btn[data-kind='vendor'] {
+		--kind: var(--event-vendor);
 	}
 
-	/* Its own row under the filters rather than competing with them: the season
-	   scopes everything above it, and it is the control you touch least. */
-	.season-bar {
+	.type-btn-icon {
+		display: inline-flex;
+		color: var(--kind);
+	}
+
+	.type-btn:hover:not([aria-pressed='true']) {
+		color: var(--text-color);
+		background: color-mix(in srgb, var(--text-color) 5%, var(--calm-soft));
+	}
+
+	.type-btn[aria-pressed='true'] {
+		color: color-mix(in srgb, var(--kind) var(--shade-pct), var(--shade-base));
+		background: color-mix(in srgb, var(--kind) var(--tint-pct), var(--container-bg));
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--kind) 35%, var(--container-bg));
+	}
+
+	.type-btn:focus {
+		outline: none;
+	}
+
+	.type-btn:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 1px;
+	}
+
+	.toolbar-end {
 		display: flex;
 		align-items: center;
-		gap: 0.65rem;
-		padding: 0.7rem 1.25rem;
-		border-bottom: 1px solid var(--table-border-color);
+		gap: 8px;
+		margin-left: auto;
 	}
 
 	.season-select {
 		position: relative;
-		/* Wide enough for a four-digit year and its chevron, and no wider — a
-		   full-bleed control for "2026" reads as a text field, not a picker. */
-		width: 9.5rem;
 	}
 
-	.season-trigger {
-		display: flex;
+	.season-trigger,
+	.sort-btn {
+		display: inline-flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		width: 100%;
-		font-size: 0.78rem;
-		font-weight: 600;
-		color: var(--text-color);
-		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		border-radius: var(--border-radius);
-		padding: 0.45rem 0.7rem;
+		justify-content: center;
+		gap: 8px;
+		height: 40px;
 		min-height: 0;
+		padding: 0 12px;
+		border: 1px solid var(--calm-border);
+		border-radius: 10px;
+		background: var(--container-bg);
+		color: var(--text-color);
+		font: inherit;
+		font-size: 13px;
+		font-weight: 500;
+		white-space: nowrap;
 		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			border-color 0.15s ease-out;
+		transition: background-color 0.15s ease-out;
+	}
+
+	/* Fixed width, so "Oldest first" (narrower) doesn't shift the season button. */
+	.sort-btn {
+		width: 132px;
 	}
 
 	.season-trigger:hover,
-	.season-trigger.open {
-		background: var(--hover-bg-color);
-		border-color: var(--hover-border-color);
+	.season-trigger.open,
+	.sort-btn:hover {
+		background: var(--calm-soft);
 	}
 
-	.season-trigger:focus-visible {
-		outline: 2px solid var(--focus-border-color);
+	.season-trigger:focus,
+	.sort-btn:focus {
+		outline: none;
+	}
+
+	.season-trigger:focus-visible,
+	.sort-btn:focus-visible {
+		outline: 2px solid var(--add-item-color);
 		outline-offset: 1px;
 	}
 
-	.season-trigger i {
-		font-size: 0.65rem;
-		color: var(--text-color-dimmed);
+	.muted-icon {
+		flex-shrink: 0;
+		color: var(--calm-muted);
 		transition: transform 0.15s ease-out;
 	}
 
-	.season-trigger.open i {
+	.season-trigger.open .chevron,
+	.muted-icon.flipped {
 		transform: rotate(180deg);
 	}
 
+	/* The list floats over the page and never pushes it. */
 	.season-list {
 		position: absolute;
-		top: calc(100% + 0.3rem);
-		left: 0;
+		top: calc(100% + 6px);
 		right: 0;
-		z-index: 20;
+		z-index: 30;
 		display: flex;
 		flex-direction: column;
-		padding: 0.25rem;
+		min-width: 100%;
+		padding: 4px;
 		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		border-radius: var(--border-radius);
-		box-shadow: 0 8px 20px var(--tooltip-shadow);
+		border: 1px solid var(--calm-border);
+		border-radius: 10px;
+		box-shadow: var(--nav-dropdown-shadow);
 	}
 
 	.season-option {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.5rem;
-		width: 100%;
-		font-size: 0.78rem;
+		gap: 12px;
+		height: 36px;
+		min-height: 0;
+		padding: 0 10px;
+		border: none;
+		border-radius: 7px;
+		background: transparent;
+		color: var(--text-color);
+		font: inherit;
+		font-size: 13px;
 		font-weight: 500;
 		text-align: left;
-		color: var(--text-color);
-		background: none;
-		border: none;
-		border-radius: calc(var(--border-radius) - 3px);
-		padding: 0.45rem 0.55rem;
-		min-height: 0;
+		white-space: nowrap;
 		cursor: pointer;
 	}
 
-	.season-option:hover {
-		background: var(--hover-bg-color);
-	}
-
+	.season-option:hover,
 	.season-option:focus-visible {
-		outline: 2px solid var(--focus-border-color);
-		outline-offset: -2px;
+		outline: none;
+		background: var(--calm-soft);
 	}
 
 	.season-option.selected {
+		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
 		font-weight: 600;
-		color: var(--value-color);
 	}
 
-	.season-option i {
-		font-size: 0.7rem;
+	/* Not overflow:hidden — the rows-per-page menu must escape it. */
+	.history-card {
+		display: flex;
+		flex-direction: column;
+		background: var(--container-bg);
+		border: 1px solid var(--calm-border);
+		border-top: none;
+		border-radius: 0 0 14px 14px;
 	}
 
-	.timeline-section {
-		padding: 0;
+	.history-card :global(.table-wrapper) {
+		border-radius: 0;
 	}
 
 	.empty-state {
 		margin: 0;
-		padding: 3rem 1.25rem;
+		padding: 48px 20px;
 		text-align: center;
-		color: var(--text-color-dimmed);
-		font-size: 0.95rem;
+		color: var(--calm-muted);
+		font-size: 14px;
 	}
 
-	.pagination-section {
-		padding: 0.6rem 1.25rem;
-		border-top: 1px solid var(--table-border-color);
-		background: var(--hover-bg-color);
+	.pagination-row {
+		padding: 12px 20px;
+		border-top: 1px solid var(--calm-row-line);
 	}
 
-	@media (max-width: 640px) {
+	/* Tablet and desktop: like Manage Items, the page fills one screen below the
+	   navbar (61px) and <main>'s padding, the card takes the height that's left,
+	   and only the rows scroll. */
+	@media (min-width: 48.0625rem) {
 		.page-container {
-			max-width: 100%;
-			padding: 0.75rem;
+			min-height: calc(100dvh - 61px - 2rem);
+			gap: 16px;
+			padding-top: 0;
+			padding-bottom: 16px;
 		}
 
-		/* At 375px, 1.25rem of gutter on each side is 13% of the screen spent on
-		   padding — room the rows need for item names and emails. */
-		.history-header,
-		.stats-grid,
-		.stats-scope,
-		.toolbar,
-		.season-bar,
-		.pagination-section {
-			padding-left: 1rem;
-			padding-right: 1rem;
-		}
-
-		/* Keep Export on the title's row. Wrapping left it on a ragged line of its
-		   own below the scope link, reading as a stray control rather than the
-		   section's action. */
-		.history-header {
-			flex-wrap: nowrap;
-			align-items: flex-start;
-			gap: 0.75rem;
-		}
-
-		.history-heading {
+		.board,
+		.history-card {
 			flex: 1 1 auto;
-			min-width: 0;
-		}
-
-		.export-button {
-			flex: none;
-		}
-
-		.stats-grid {
-			grid-template-columns: repeat(2, 1fr);
-		}
-
-		.toolbar-search {
-			flex-basis: 100%;
-		}
-
-		.season-bar {
-			flex-direction: column;
-			align-items: stretch;
-			gap: 0.3rem;
-		}
-
-		.season-select {
-			width: 100%;
-		}
-
-		.season-trigger {
-			min-height: var(--touch-target-min);
-		}
-
-		.season-option {
-			min-height: 2.4rem;
-		}
-
-		/* Four filter labels cannot share one row at this width: flexing them to
-		   equal widths compressed each below its own text, so labels broke mid-word
-		   ("Stock / added") and ran under the sort button. A 2x2 grid beneath a
-		   full-width "All" fits every label on one line. */
-		.segmented {
-			display: grid;
-			grid-template-columns: repeat(2, 1fr);
-			gap: 0.4rem;
-			flex: 1 1 100%;
-		}
-
-		.segment {
-			/* Chips are equal-width grid cells here, so a shared left inset puts every
-			   badge on the same column rather than wherever its label centres it. */
-			justify-content: flex-start;
-			padding: 0.4rem 0.5rem 0.4rem 0.45rem;
-		}
-
-		.segment:first-child {
-			grid-column: 1 / -1;
-			justify-content: center;
-			padding: 0.55rem 0.5rem;
-		}
-
-		.sort-button {
-			flex: 1 1 100%;
-			justify-content: center;
-			min-height: var(--touch-target-min);
-		}
-
-		/* An inline link at 0.78rem is a ~12px tap target; give it some height
-		   without disturbing the text flow around it. */
-		.scope-link {
-			display: inline-block;
-			padding: 0.25rem 0;
-		}
-	}
-
-	@media (min-width: 640px) {
-		.page-container {
-			max-width: 98%;
-			padding: 1.5rem;
-		}
-	}
-
-	@media (min-width: 768px) {
-		.page-container {
-			max-width: 96%;
-			padding: 2rem;
-		}
-
-		.history-header,
-		.stats-grid,
-		.stats-scope,
-		.toolbar,
-		.season-bar,
-		.pagination-section {
-			padding-left: 2rem;
-			padding-right: 2rem;
-		}
-
-		.history-title {
-			font-size: 1.1rem;
 		}
 	}
 
 	@media (min-width: 1024px) {
 		.page-container {
-			max-width: 94%;
-			padding: 2.5rem;
+			min-height: calc(100dvh - 61px - 3rem);
 		}
 	}
 
-	@media (min-width: 1280px) {
+	/* Phones: controls stand on the page above a records card. */
+	@media (max-width: 48rem) {
 		.page-container {
-			max-width: 92%;
-			padding: 3rem;
+			gap: 14px;
+			padding: 24px 16px 48px;
 		}
-	}
 
-	@media (min-width: 1536px) {
-		.page-container {
-			max-width: 90%;
-			padding: 3.5rem;
+		.page-head {
+			flex-wrap: nowrap;
+			align-items: flex-start;
+			gap: 12px;
+		}
+
+		.page-head h1 {
+			font-size: 24px;
+		}
+
+		/* The count gets its own line; the totals go on the next. */
+		.summary {
+			font-size: 13px;
+		}
+
+		.summary-count {
+			flex-basis: 100%;
+		}
+
+		.count-sep {
+			display: none;
+		}
+
+		.tip {
+			left: auto;
+			right: -8px;
+			transform: translateY(-4px);
+		}
+
+		.info-tip:hover .tip,
+		.info-tip:focus-visible .tip {
+			transform: none;
+		}
+
+		.export-btn {
+			flex: none;
+			height: 44px;
+		}
+
+		.csv-word {
+			display: none;
+		}
+
+		.board {
+			gap: 14px;
+		}
+
+		.toolbar {
+			display: contents;
+		}
+
+		/* The search box pins under the navbar (61px) as the records scroll; its
+		   page-coloured band runs to the screen edges. */
+		.toolbar-search {
+			position: sticky;
+			top: 61px;
+			z-index: 20;
+			/* The desktop 260px basis would be a height in this column. */
+			flex: none;
+			margin: -8px 0;
+			padding: 8px 0;
+			min-width: 0;
+			background: var(--background-color);
+			box-shadow:
+				-24px 0 0 var(--background-color),
+				24px 0 0 var(--background-color);
+		}
+
+		/* Every type shows: the buttons wrap instead of scrolling sideways. */
+		.type-filter {
+			display: flex;
+			gap: 6px;
+			padding: 0;
+			background: none;
+		}
+
+		.type-btn {
+			height: 40px;
+			padding: 0 12px;
+			border: 1px solid var(--calm-border);
+			border-radius: 999px;
+			background: var(--container-bg);
+			font-size: 13.5px;
+		}
+
+		.type-btn[aria-pressed='true'] {
+			border-color: color-mix(in srgb, var(--kind) 35%, var(--container-bg));
+			box-shadow: none;
+		}
+
+		.toolbar-end {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			margin-left: 0;
+		}
+
+		.season-trigger,
+		.sort-btn {
+			width: 100%;
+			height: 44px;
+			font-size: 14px;
+		}
+
+		.season-list {
+			left: 0;
+		}
+
+		.season-option {
+			height: 44px;
+			font-size: 14px;
+		}
+
+		.history-card {
+			border-top: 1px solid var(--calm-border);
+			border-radius: 14px;
+			overflow: clip;
+		}
+
+		.pagination-row {
+			padding: 12px 12px 12px 16px;
+		}
+
+		/* <main> scrolls sideways, which would stop the search box and day rows
+		   from pinning; phones show cards, nothing wider than the screen. */
+		:global(main.main-container:has(.history-card)) {
+			overflow-x: clip;
 		}
 	}
 </style>

@@ -24,6 +24,19 @@
 
 	let currentSortColumn = $state('name');
 	let locationFilter = $state('all');
+	// "Running low" filter: the summary's link and the phone's low button toggle it.
+	let lowOnly = $state(false);
+	let sortMenuOpen = $state(false);
+	let sortMenuEl = $state();
+
+	// The phone's sort menu: each choice sets the same column/direction the
+	// desktop headers do ('lowFirst' is phone-only; see sortForDisplay).
+	const PHONE_SORTS = [
+		{ id: 'name', label: 'Name A–Z', column: 'name', ascending: true },
+		{ id: 'count', label: 'Count, low first', column: 'count', ascending: true },
+		{ id: 'value', label: 'Value, high first', column: 'totalValue', ascending: false },
+		{ id: 'low', label: 'Running low first', column: 'lowFirst', ascending: true }
+	];
 	let sortAscending = $state(true);
 	let itemsLoaded = $state(false);
 	let booths = $state([]);
@@ -77,13 +90,16 @@
 		}
 	}
 
-	const filteredItemsList = $derived(
+	// Search and location first; the running-low count comes from this set, so the
+	// low filter can't hide its own total.
+	const searchedItems = $derived(
 		items.filter(
 			(item) =>
 				item.name.toLowerCase().includes(searchTermValue.toLowerCase()) &&
 				matchesStockLocation(item, locationFilter)
 		)
 	);
+	const filteredItemsList = $derived(lowOnly ? searchedItems.filter(isLowStock) : searchedItems);
 
 	const totalInventoryValue = $derived(
 		filteredItemsList.reduce((total, item) => {
@@ -94,8 +110,8 @@
 	);
 
 	// Page summary: "{N} items · {value} in stock · {L} running low".
-	const isFiltered = $derived(searchTermValue !== '' || locationFilter !== 'all');
-	const lowItemsCount = $derived(filteredItemsList.filter(isLowStock).length);
+	const isFiltered = $derived(searchTermValue !== '' || locationFilter !== 'all' || lowOnly);
+	const lowItemsCount = $derived(searchedItems.filter(isLowStock).length);
 	const itemWord = (n) => (n === 1 ? 'item' : 'items');
 	const countSummary = $derived(
 		isFiltered
@@ -333,6 +349,43 @@
 		search.clear();
 	};
 
+	function toggleLowOnly() {
+		lowOnly = !lowOnly;
+		paginationStore.setCurrentPage(1);
+	}
+
+	const activePhoneSort = $derived(
+		PHONE_SORTS.find(
+			(option) => option.column === currentSortColumn && option.ascending === sortAscending
+		)
+	);
+
+	function pickPhoneSort(option) {
+		currentSortColumn = option.column;
+		sortAscending = option.ascending;
+		sortMenuOpen = false;
+		paginationStore.setCurrentPage(1);
+	}
+
+	// The sort menu closes on a press outside it or on Escape.
+	$effect(() => {
+		if (!sortMenuOpen) return;
+		const onPointer = (/** @type {PointerEvent} */ event) => {
+			if (sortMenuEl && !sortMenuEl.contains(/** @type {Node} */ (event.target))) {
+				sortMenuOpen = false;
+			}
+		};
+		const onKey = (/** @type {KeyboardEvent} */ event) => {
+			if (event.key === 'Escape') sortMenuOpen = false;
+		};
+		document.addEventListener('pointerdown', onPointer);
+		document.addEventListener('keydown', onKey);
+		return () => {
+			document.removeEventListener('pointerdown', onPointer);
+			document.removeEventListener('keydown', onKey);
+		};
+	});
+
 	const sortBy = (column) => {
 		if (currentSortColumn === column) {
 			sortAscending = !sortAscending;
@@ -353,12 +406,16 @@
 			<div class="title-block">
 				<h1>Items</h1>
 				<p class="summary">
-					<span>{countSummary}</span>
-					<span class="sep" aria-hidden="true">·</span>
-					<span>{formatCurrency(totalInventoryValue)} in stock</span>
-					{#if lowItemsCount > 0}
+					<span class="summary-count">{countSummary}</span>
+					<span class="sep first-sep" aria-hidden="true">·</span>
+					<span
+						><span class="summary-value">{formatCurrency(totalInventoryValue)}</span> in stock</span
+					>
+					{#if lowItemsCount > 0 || lowOnly}
 						<span class="sep" aria-hidden="true">·</span>
-						<span class="low">{lowItemsCount} running low</span>
+						<button type="button" class="low-link" aria-pressed={lowOnly} onclick={toggleLowOnly}>
+							{lowOnly ? `Showing ${lowItemsCount} running low` : `${lowItemsCount} running low`}
+						</button>
 					{/if}
 				</p>
 			</div>
@@ -385,14 +442,108 @@
 		</header>
 
 		<div class="toolbar" in:fade|global={pageFade}>
-			<div class="toolbar-search">
-				<SearchBar
-					variant="calm"
-					placeholder="Search items"
-					searchValue={searchTermValue}
-					onSearch={handleSearch}
-					onClear={handleClearSearch}
-				/>
+			<div class="toolbar-main">
+				<div class="toolbar-search">
+					<SearchBar
+						variant="calm"
+						placeholder="Search items"
+						searchValue={searchTermValue}
+						onSearch={handleSearch}
+						onClear={handleClearSearch}
+					/>
+				</div>
+				<!-- Phones only: the running-low filter and the sort menu, beside search. -->
+				<div class="phone-tools">
+					{#if lowItemsCount > 0 || lowOnly}
+						<button
+							type="button"
+							class="low-btn"
+							aria-pressed={lowOnly}
+							aria-label={lowOnly
+								? 'Showing running low only. Show all'
+								: `Show only the ${lowItemsCount} running low`}
+							onclick={toggleLowOnly}
+						>
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<path
+									d="M10.27 3.5a2 2 0 0 1 3.46 0l8.66 15a2 2 0 0 1-1.73 3H3.34a2 2 0 0 1-1.73-3Z"
+									fill="var(--low-solid)"
+								></path>
+								<line
+									x1="12"
+									y1="9"
+									x2="12"
+									y2="13.5"
+									stroke="#ffffff"
+									stroke-width="2.4"
+									stroke-linecap="round"
+								></line>
+								<circle cx="12" cy="17.25" r="1.15" fill="#ffffff"></circle>
+							</svg>
+							{lowItemsCount}
+						</button>
+					{/if}
+					<div class="sort-menu" bind:this={sortMenuEl}>
+						<button
+							type="button"
+							class={['sort-btn', { 'is-sorted': currentSortColumn !== 'name' || !sortAscending }]}
+							aria-haspopup="menu"
+							aria-expanded={sortMenuOpen}
+							aria-label={`Sort: ${activePhoneSort?.label ?? 'custom'}`}
+							onclick={() => (sortMenuOpen = !sortMenuOpen)}
+						>
+							<svg
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="m3 16 4 4 4-4"></path>
+								<path d="M7 20V4"></path>
+								<path d="M11 4h10"></path>
+								<path d="M11 8h7"></path>
+								<path d="M11 12h4"></path>
+							</svg>
+						</button>
+						{#if sortMenuOpen}
+							<div
+								class="sort-list"
+								role="menu"
+								aria-label="Sort by"
+								transition:fly={{ y: -4, duration: reduceMotion ? 0 : 160 }}
+							>
+								{#each PHONE_SORTS as option (option.id)}
+									{@const on = activePhoneSort?.id === option.id}
+									<button
+										type="button"
+										role="menuitemradio"
+										aria-checked={on}
+										class={['sort-option', { on }]}
+										onclick={() => pickPhoneSort(option)}
+									>
+										{option.label}
+										{#if on}
+											<svg
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="2.4"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												aria-hidden="true"
+											>
+												<polyline points="20 6 9 17 4 12"></polyline>
+											</svg>
+										{/if}
+									</button>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				</div>
 			</div>
 			<StockLocationFilter
 				variant="calm"
@@ -417,10 +568,11 @@
 				{sortBy}
 				{currentSortColumn}
 				{sortAscending}
-				viewKey={`${locationFilter}:${$currentPage}:${$itemsPerPage}:${searchTermValue}`}
+				viewKey={`${locationFilter}:${lowOnly}:${$currentPage}:${$itemsPerPage}:${searchTermValue}`}
+				emptyText={isFiltered ? 'No items match.' : 'No items yet.'}
 			/>
 			<div class="pagination-row">
-				<Pagination store={paginationStore} />
+				<Pagination store={paginationStore} variant="calm" />
 			</div>
 		</section>
 	</div>
@@ -529,8 +681,7 @@
 									bind:group={editData.value}
 									class="booth-checkbox"
 								/>
-								<div class="booth-card" style="--booth-color: {booth.color}">
-									<div class="booth-indicator"></div>
+								<div class="booth-card">
 									<span class="booth-name">{booth.label}</span>
 									<div class="checkmark">
 										<svg
@@ -619,9 +770,26 @@
 		color: var(--calm-faint);
 	}
 
-	.summary .low {
+	/* The running-low count doubles as a filter toggle. */
+	.low-link {
+		min-height: 0;
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: none;
 		color: var(--low-text);
+		font: inherit;
 		font-weight: 500;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, var(--low-text) 35%, var(--background-color));
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+
+	.low-link:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 2px;
+		border-radius: 2px;
 	}
 
 	.add-btn {
@@ -675,10 +843,23 @@
 		gap: 12px;
 	}
 
-	.toolbar-search {
+	.toolbar-main {
+		display: flex;
 		flex: 1 1 240px;
+		gap: 6px;
 		min-width: min(240px, 100%);
 		max-width: 420px;
+	}
+
+	.toolbar-search {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* Phone-only tools (running low, sort): hidden from tablet up, where the
+	   table's own headers sort. */
+	.phone-tools {
+		display: none;
 	}
 
 	/* Table card. Not overflow:hidden — the rows-per-page menu must escape it; the
@@ -877,22 +1058,178 @@
 			padding: 24px 16px 48px;
 		}
 
-		.toolbar-search {
+		/* Count on its own line, then value and the running-low link. */
+		.summary {
+			font-size: 13px;
+		}
+
+		.summary-count {
 			flex-basis: 100%;
+		}
+
+		.first-sep {
+			display: none;
+		}
+
+		.summary-value {
+			color: var(--text-color);
+			font-weight: 600;
+		}
+
+		/* The search row (search, running low, sort) pins under the navbar (61px:
+		   60px plus its border) as the rows scroll. `display: contents` lifts it out
+		   of the toolbar so it can stick within the whole page rather than the
+		   toolbar's own short box; the side shadows extend its page-coloured band to
+		   the screen edges so rows don't show beside it. The list's group heads pin
+		   just below it (--items-sticky-top: 61px + 8 + 44 + 8). */
+		.page-container {
+			--items-sticky-top: 121px;
+		}
+
+		.toolbar {
+			display: contents;
+		}
+
+		.toolbar-main {
+			position: sticky;
+			top: 61px;
+			z-index: 20;
+			flex-basis: auto;
 			max-width: none;
+			margin: -8px 0;
+			padding: 8px 0;
+			background: var(--background-color);
+			box-shadow:
+				-24px 0 0 var(--background-color),
+				24px 0 0 var(--background-color);
+		}
+
+		.phone-tools {
+			display: flex;
+			flex: none;
+			gap: 6px;
+		}
+
+		.low-btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 5px;
+			height: 44px;
+			min-height: 44px;
+			padding: 0 11px;
+			border: 1px solid var(--calm-border);
+			border-radius: 10px;
+			background: var(--container-bg);
+			color: var(--low-text);
+			font-size: 14px;
+			font-weight: 600;
+			font-variant-numeric: tabular-nums;
+		}
+
+		.low-btn svg {
+			width: 15px;
+			height: 15px;
+		}
+
+		.low-btn[aria-pressed='true'] {
+			border-color: color-mix(in srgb, var(--low-solid) 35%, var(--container-bg));
+			background: color-mix(in srgb, var(--low-solid) var(--tint-pct), var(--container-bg));
+			color: color-mix(in srgb, var(--low-solid) var(--shade-pct), var(--shade-base));
+		}
+
+		.sort-menu {
+			position: relative;
+		}
+
+		.sort-btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			width: 44px;
+			height: 44px;
+			min-height: 44px;
+			padding: 0;
+			border: 1px solid var(--calm-border);
+			border-radius: 10px;
+			background: var(--container-bg);
+			color: var(--calm-muted);
+		}
+
+		.sort-btn svg {
+			width: 17px;
+			height: 17px;
+		}
+
+		/* Any order but the default Name A–Z tints the button, so it's never hidden. */
+		.sort-btn.is-sorted {
+			border-color: color-mix(in srgb, var(--add-item-color) 45%, var(--container-bg));
+			color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
+		}
+
+		.low-btn:focus-visible,
+		.sort-btn:focus-visible,
+		.sort-option:focus-visible {
+			outline: 2px solid var(--add-item-color);
+			outline-offset: 1px;
+		}
+
+		.sort-list {
+			position: absolute;
+			top: calc(100% + 6px);
+			right: 0;
+			z-index: 30;
+			display: flex;
+			flex-direction: column;
+			width: 210px;
+			padding: 4px;
+			border: 1px solid var(--calm-border);
+			border-radius: 10px;
+			background: var(--container-bg);
+			box-shadow: var(--nav-dropdown-shadow);
+		}
+
+		.sort-option {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			height: 44px;
+			min-height: 44px;
+			padding: 0 12px;
+			border: none;
+			border-radius: 7px;
+			background: transparent;
+			color: var(--text-color);
+			font-size: 14px;
+			font-weight: 500;
+			text-align: left;
+		}
+
+		.sort-option svg {
+			width: 14px;
+			height: 14px;
+		}
+
+		.sort-option.on {
+			background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+			color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
+			font-weight: 600;
+		}
+
+		/* <main> scrolls sideways (overflow-x: auto), which also makes it a scroll
+		   container and stops anything inside from sticking to the screen. Phones
+		   show cards here, nothing wider than the screen, so clipping is safe. */
+		:global(main.main-container:has(.items-card)) {
+			overflow-x: clip;
 		}
 
 		.items-card {
-			border: none;
-			background: transparent;
-		}
-
-		.items-card:global([data-resizing]) .pagination-row {
-			background: var(--background-color);
+			border-radius: 14px;
 		}
 
 		.pagination-row {
-			padding: 12px 0 0;
+			padding: 12px 12px 12px 16px;
 			border-top: none;
 		}
 
@@ -933,7 +1270,9 @@
 		pointer-events: none;
 	}
 
+	/* Booths are plain grey labels: selection uses the text colour, not the booth's own. */
 	.booth-card {
+		--booth-color: var(--text-color);
 		position: relative;
 		display: flex;
 		align-items: center;
@@ -960,19 +1299,6 @@
 	.booth-card:hover {
 		border-color: var(--input-hover-border-color);
 		background: var(--input-hover-bg);
-	}
-
-	.booth-indicator {
-		position: absolute;
-		left: 0;
-		top: 0;
-		bottom: 0;
-		width: 4px;
-		background: var(--booth-color);
-		opacity: 0.7;
-		transition:
-			width 0.15s ease-out,
-			opacity 0.15s ease-out;
 	}
 
 	.booth-name {
@@ -1024,11 +1350,6 @@
 	.booth-checkbox:checked + .booth-card {
 		border-color: var(--booth-color);
 		background: color-mix(in srgb, var(--booth-color) 10%, var(--input-bg));
-	}
-
-	.booth-checkbox:checked + .booth-card .booth-indicator {
-		opacity: 1;
-		width: 6px;
 	}
 
 	.booth-checkbox:checked + .booth-card .checkmark {

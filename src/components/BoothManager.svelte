@@ -13,7 +13,9 @@
 	let busy = $state(false);
 
 	let newLabel = $state('');
-	let newColor = $state(BOOTH_PALETTE[0]);
+	// Booths show as plain grey labels, so there is no colour picker; new booths still
+	// store a palette colour so the saved data keeps its shape.
+	const newColor = BOOTH_PALETTE[0];
 
 	let renamingId = $state(null);
 	let renameValue = $state('');
@@ -136,7 +138,6 @@
 			<ul class="booth-list">
 				{#each booths as booth (booth.id)}
 					<li class="booth-row">
-						<span class="swatch" style="background-color: {booth.color}"></span>
 						{#if renamingId === booth.id}
 							<input
 								class="rename-input"
@@ -187,20 +188,6 @@
 					<button class="chip primary" onclick={handleAdd} disabled={busy || !newLabel.trim()}>
 						Add
 					</button>
-				</div>
-				<div class="palette" role="radiogroup" aria-label="Booth color">
-					{#each BOOTH_PALETTE as color (color)}
-						<button
-							type="button"
-							class="palette-swatch"
-							class:selected={newColor === color}
-							style="background-color: {color}"
-							aria-label="Choose color {color}"
-							aria-checked={newColor === color}
-							role="radio"
-							onclick={() => (newColor = color)}
-						></button>
-					{/each}
 				</div>
 			</div>
 		{/if}
@@ -268,13 +255,6 @@
 		padding: 0.55rem 0.75rem;
 		border: 1px solid var(--table-border-color);
 		border-radius: 10px;
-	}
-
-	.swatch {
-		width: 18px;
-		height: 18px;
-		border-radius: 50%;
-		flex-shrink: 0;
 	}
 
 	.booth-label {
@@ -384,26 +364,6 @@
 		background: var(--input-bg);
 		border: 1px solid var(--input-border);
 		border-radius: 8px;
-	}
-
-	.palette {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-
-	.palette-swatch {
-		width: 26px;
-		height: 26px;
-		border-radius: 50%;
-		border: 2px solid transparent;
-		cursor: pointer;
-		padding: 0;
-	}
-
-	.palette-swatch.selected {
-		border-color: var(--text-color);
-		box-shadow: 0 0 0 2px var(--background-color);
 	}
 
 	.skeleton-rows {
