@@ -399,7 +399,9 @@ function deterministicFromContext(transactions, items, ctx) {
 	// so the window boundary is timezone-correct regardless of the server's TZ.
 	const fairStartKey = toDayKey(ctx.window.fairStart);
 	const forecastStartKey = ctx.forecastDayKeys[0];
+	// Rows for products that were not asked about would cost a model fit each.
 	const currentTx = transactions.filter((t) => {
+		if (!ctx.perItem.has(t.itemId)) return false;
 		const key = torontoDayKey(t.timestamp);
 		return key >= fairStartKey && key < forecastStartKey;
 	});

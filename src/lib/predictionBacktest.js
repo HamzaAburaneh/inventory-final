@@ -138,7 +138,12 @@ export async function runPredictionBacktest(transactions, items, options = {}) {
 
 	// Production-shaped ARIMA: within-run transactions only (what the live
 	// system effectively trains on mid-fair), internal MA fallback included.
-	const arimaAll = arimaPredict(runTrainTx, horizon);
+	// Only the sample is scored, so only the sample gets a model fit.
+	const sampleIds = new Set(sample.map((i) => i.id));
+	const arimaAll = arimaPredict(
+		runTrainTx.filter((t) => sampleIds.has(t.itemId)),
+		horizon
+	);
 
 	// AI contestants (batched + cached; only when explicitly requested).
 	const aiResults = useAI

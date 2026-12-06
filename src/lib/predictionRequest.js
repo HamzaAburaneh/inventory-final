@@ -7,7 +7,7 @@
 export const MAX_BODY_CHARS = 8_000_000;
 export const MAX_TRANSACTIONS = 40_000;
 export const MAX_ITEMS = 1_000;
-// Distinct ids in the ledger, deleted products included: each can cost a model fit.
+// Distinct ids in the ledger, deleted products included.
 export const MAX_LEDGER_ITEMS = 3_000;
 export const MAX_TEXT_LENGTH = 200;
 export const MAX_SAMPLE_ITEMS = 8;
