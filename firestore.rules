@@ -34,6 +34,13 @@ service cloud.firestore {
       return isMember(gid) && get(memberPath(gid, request.auth.uid)).data.role == 'owner';
     }
 
+    // Matches generateCode() in src/lib/groups.js. Shorter codes from earlier
+    // versions can be guessed, and some were deleted, so they can neither be
+    // created again nor used to join.
+    function isInviteCodeFormat(code) {
+      return code.matches('^[A-HJ-NP-Z2-9]{16}$');
+    }
+
     // Invite-code lookup. A code is a secret bearer token; any signed-in user
     // may read one BY EXACT ID to resolve its group when joining. Listing is
     // denied so codes can't be enumerated. Only the owner of the target group
@@ -45,6 +52,7 @@ service cloud.firestore {
       allow get: if isSignedIn();
       allow list: if false;
       allow create: if isSignedIn()
+        && isInviteCodeFormat(code)
         && request.resource.data.createdBy == request.auth.uid
         && get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.ownerId == request.auth.uid;
       allow update, delete: if false;
@@ -65,6 +73,7 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/groups/$(gid)).data.ownerId == request.auth.uid
           ) || (
             request.resource.data.role == 'member'
+            && isInviteCodeFormat(request.resource.data.inviteCode)
             && exists(/databases/$(database)/documents/inviteCodes/$(request.resource.data.inviteCode))
             && get(/databases/$(database)/documents/inviteCodes/$(request.resource.data.inviteCode)).data.groupId == gid
             && get(/databases/$(database)/documents/groups/$(gid)).data.inviteCode == request.resource.data.inviteCode

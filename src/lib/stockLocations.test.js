@@ -3,6 +3,7 @@ import {
 	normalizeItemStock,
 	inspectItemStock,
 	matchesStockLocation,
+	stockedFirst,
 	emptyStockLocation,
 	stockFingerprint
 } from './stockLocations';
@@ -61,6 +62,16 @@ describe('location normalization', () => {
 		expect(emptyStockLocation(broken)).toBeNull();
 		expect(matchesStockLocation(broken, 'Freezer')).toBe(false);
 		expect(matchesStockLocation(broken, 'all')).toBe(true);
+	});
+	it('lists items with stock in the filtered location first, keeping each group in order', () => {
+		const a = { ...item(0), id: 'a' };
+		const b = { ...item(3), id: 'b' };
+		const c = { ...item(0, 4), id: 'c' };
+		const d = { ...item(1, 1), id: 'd' };
+		const ids = (list) => list.map((entry) => entry.id);
+		expect(ids(stockedFirst([a, b, c, d], 'Freezer'))).toEqual(['b', 'd', 'a', 'c']);
+		expect(ids(stockedFirst([a, b, c, d], 'fridge'))).toEqual(['c', 'd', 'a', 'b']);
+		expect(ids(stockedFirst([a, b, c, d], 'all'))).toEqual(['a', 'b', 'c', 'd']);
 	});
 });
 

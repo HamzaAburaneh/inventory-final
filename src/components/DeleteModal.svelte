@@ -1,7 +1,17 @@
 <script>
 	import { fade, fly } from 'svelte/transition';
+	import { cubicIn, cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
 
 	let { visible = false, itemName = '', onConfirm, onCancel } = $props();
+
+	// Same motion as the page's edit dialog: the backdrop fades, the card rises a
+	// little on the way in and sinks on the way out.
+	const reduce = $derived(prefersReducedMotion.current);
+	const backdropIn = $derived({ duration: reduce ? 0 : 240 });
+	const backdropOut = $derived({ duration: reduce ? 0 : 160 });
+	const cardIn = $derived({ y: 14, duration: reduce ? 0 : 240, easing: cubicOut });
+	const cardOut = $derived({ y: 14, duration: reduce ? 0 : 160, easing: cubicIn });
 </script>
 
 {#if visible}
@@ -10,10 +20,10 @@
 		role="presentation"
 		onclick={onCancel}
 		onkeydown={(e) => e.key === 'Escape' && onCancel()}
-		in:fade={{ duration: 200 }}
-		out:fade={{ duration: 200 }}
+		in:fade={backdropIn}
+		out:fade={backdropOut}
 	></div>
-	<div class="modal-overlay" in:fade={{ duration: 200 }} out:fade={{ duration: 200 }}>
+	<div class="modal-overlay">
 		<div
 			class="delete-modal"
 			role="dialog"
@@ -22,8 +32,8 @@
 			aria-label="Delete item confirmation"
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={(e) => e.stopPropagation()}
-			in:fly={{ y: 50, duration: 300 }}
-			out:fly={{ y: 50, duration: 300 }}
+			in:fly={cardIn}
+			out:fly={cardOut}
 		>
 			<h3>Delete Item</h3>
 			<p>Are you sure you want to delete <strong>"{itemName}"</strong>?</p>
@@ -43,7 +53,7 @@
 		left: 0;
 		width: 100%;
 		height: 100%;
-		background-color: rgba(0, 0, 0, 0.55);
+		background-color: var(--modal-backdrop);
 		z-index: 4999;
 	}
 
@@ -79,13 +89,9 @@
 	}
 
 	.delete-modal .warning {
-		color: #ff6b6b;
+		color: var(--low-text);
 		font-weight: 600;
 		font-size: 0.9rem;
-	}
-
-	:global([data-theme='dark']) .delete-modal .warning {
-		color: #f87171;
 	}
 
 	.modal-buttons {
@@ -102,7 +108,7 @@
 		font-size: 1rem;
 		font-weight: 600;
 		cursor: pointer;
-		transition: all 0.2s ease;
+		transition: background-color 0.15s ease-out;
 	}
 
 	.cancel-btn {
@@ -115,12 +121,11 @@
 	}
 
 	.confirm-btn {
-		background-color: #ff4444;
-		color: white;
+		background-color: var(--low-solid);
+		color: var(--low-on);
 	}
 
 	.confirm-btn:hover {
-		background-color: #ff0000;
-		transform: translateY(-0.063rem);
+		background-color: color-mix(in srgb, var(--low-solid) 88%, var(--shade-base));
 	}
 </style>

@@ -9,22 +9,41 @@ export function capitalizeWords(str) {
 		.join(' ');
 }
 
+/**
+ * Format a money amount as "$1,234.50" (no space after the sign).
+ * @param {number} amount - The amount
+ * @returns {string} The formatted amount
+ */
+function formatMoney(amount) {
+	return `$${amount.toLocaleString('en-US', {
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2
+	})}`;
+}
+
+/**
+ * Format an item's unit cost, e.g. "$106.80".
+ * @param {number|string|null|undefined} cost - Stored unit cost
+ * @returns {string} The formatted cost, or '' when missing or not a number
+ */
 export function formatCost(cost) {
 	if (cost == null || cost === '') return '';
 	const numericCost = parseFloat(cost);
-	return !isNaN(numericCost) ? `$ ${numericCost.toFixed(2)}` : '';
+	return !isNaN(numericCost) ? formatMoney(numericCost) : '';
 }
 
+/**
+ * Format the stock value of an item (count × unit cost), e.g. "$1,234.50".
+ * @param {number|string|null|undefined} count - Stored count
+ * @param {number|string|null|undefined} cost - Stored unit cost
+ * @returns {string} The formatted value, or '' when either input is missing
+ */
 export function formatTotalValue(count, cost) {
 	if (count == null || cost == null || count === '' || cost === '') return '';
 	const numericCount = parseFloat(count);
 	const numericCost = parseFloat(cost);
 	if (isNaN(numericCount) || isNaN(numericCost)) return '';
-	const totalValue = numericCount * numericCost;
-	return `$ ${totalValue.toLocaleString('en-US', {
-		minimumFractionDigits: 2,
-		maximumFractionDigits: 2
-	})}`;
+	return formatMoney(numericCount * numericCost);
 }
 
 /**
@@ -102,15 +121,29 @@ export function getBoothStyle(boothId, boothsById = {}) {
 		: { backgroundColor: '#374151', color: '#E5E7EB' };
 }
 
+// `numeric` columns are right-aligned with tabular figures.
+/**
+ * The colour a booth pill is tinted with: the booth's own (sanitized) colour, or
+ * the theme's muted grey for an unmanaged/deleted booth id.
+ * @param {string} boothId - The raw booth id as stored on an item
+ * @param {Object.<string, {label: string, color: string}>} [boothsById] - The
+ *   active group's managed booths, keyed by id.
+ * @returns {string} A hex colour or a CSS variable reference
+ */
+export function boothTagColor(boothId, boothsById = {}) {
+	const booth = boothsById[boothId];
+	return booth ? safeBoothColor(booth.color) : 'var(--calm-muted)';
+}
+
 export const TABLE_COLUMNS = [
-	{ name: 'name', width: '18%', minWidth: '9rem', icon: 'tag' },
-	{ name: 'count', width: '7%', minWidth: '5rem', icon: 'hash' },
-	{ name: 'lowCount', width: '8%', minWidth: '7rem', icon: 'alert' },
-	{ name: 'cost', width: '8%', minWidth: '5.5rem', icon: 'dollar' },
-	{ name: 'totalValue', width: '10%', minWidth: '8rem', icon: 'coins' },
-	{ name: 'stockByStorage', width: '15%', minWidth: '9rem', icon: 'thermometer' },
-	{ name: 'booths', width: '20%', minWidth: '9.4rem', icon: 'store' },
-	{ name: '', width: '3%', minWidth: '1.2rem', icon: '' }
+	{ name: 'name', width: '26%', minWidth: '10rem', numeric: false },
+	{ name: 'count', width: '7%', minWidth: '4.5rem', numeric: true },
+	{ name: 'lowCount', width: '8%', minWidth: '5.5rem', numeric: true },
+	{ name: 'cost', width: '9%', minWidth: '6rem', numeric: true },
+	{ name: 'totalValue', width: '10%', minWidth: '7rem', numeric: true },
+	{ name: 'stockByStorage', width: '20%', minWidth: '11rem', numeric: false },
+	{ name: 'booths', width: '16%', minWidth: '9rem', numeric: false },
+	{ name: '', width: '4%', minWidth: '2.75rem', numeric: false }
 ];
 
 /**
@@ -141,16 +174,23 @@ export function rowExitDuration(isDeleting, reducedMotion) {
 	return reducedMotion || !isDeleting ? 0 : 150;
 }
 
+/**
+ * Header label for a table column, in sentence case.
+ * @param {string} columnName - Column key from TABLE_COLUMNS
+ * @returns {string} The label
+ */
 export function getColumnDisplayName(columnName) {
 	switch (columnName) {
 		case 'totalValue':
-			return 'Total Value';
+			return 'Value';
 		case 'booths':
 			return 'Booths';
 		case 'lowCount':
-			return 'Low Count';
+			return 'Low alert';
+		case 'cost':
+			return 'Unit cost';
 		case 'stockByStorage':
-			return 'Stock Locations';
+			return 'Location';
 		default:
 			return columnName.charAt(0).toUpperCase() + columnName.slice(1);
 	}

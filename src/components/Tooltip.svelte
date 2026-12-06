@@ -1,7 +1,11 @@
 <script>
 	import { fade } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
 
 	let { text, x = 0, y = 0, visible = false } = $props();
+
+	// Same quick fade as the low-stock hint in the table.
+	const quick = $derived({ duration: prefersReducedMotion.current ? 0 : 150 });
 </script>
 
 {#if visible}
@@ -9,8 +13,8 @@
 		class="tooltip"
 		role="tooltip"
 		style="left: {x}px; top: {y}px;"
-		in:fade={{ duration: 150 }}
-		out:fade={{ duration: 150 }}
+		in:fade={quick}
+		out:fade={quick}
 	>
 		{text}
 	</div>
@@ -30,16 +34,9 @@
 		z-index: 2000;
 		pointer-events: none;
 		transform: translate(-50%, -100%);
-		transition: opacity 0.2s;
 		/* Basis strings ("12 days of sales, steady") run long enough to reach the
 		   viewport edge on one line, so wrap instead of overflowing. */
 		max-width: min(18rem, calc(100vw - 2rem));
 		box-shadow: 0 0.25rem 0.5rem var(--tooltip-shadow);
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.tooltip {
-			transition: none;
-		}
 	}
 </style>

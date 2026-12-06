@@ -27,7 +27,8 @@ import {
 	resetAllItemCounts,
 	updateItemFields,
 	getItems,
-	subscribeToItems
+	subscribeToItems,
+	sortForDisplay
 } from './items';
 import { setActiveGroupId } from './activeGroup';
 beforeEach(() => {
@@ -354,5 +355,103 @@ describe('updateItemFields', () => {
 		setActiveGroupId(null);
 		await expect(updateItemFields('fries', { name: 'X' })).rejects.toThrow();
 		expect(mocks.updateDoc).not.toHaveBeenCalled();
+	});
+});
+
+describe('sortForDisplay', () => {
+	const dry = (name, count, cost = 1) => ({
+		id: name,
+		name,
+		count,
+		cost,
+		storageType: 'Dry Storage',
+		stockByStorage: { Freezer: 0, Refrigerator: 0, 'Dry Storage': count }
+	});
+	const cold = (name, freezer, fridge, cost = 1) => ({
+		id: name,
+		name,
+		count: freezer + fridge,
+		cost,
+		storageType: 'Freezer',
+		stockByStorage: { Freezer: freezer, Refrigerator: fridge, 'Dry Storage': 0 }
+	});
+	const names = (list) => list.map((item) => item.name);
+	const pantry = [dry('water', 16), dry('#100', 0), dry('grill bricks', 4), dry('#200', 0)];
+
+	it('keeps Count ascending starting at 0 under a location filter', () => {
+		expect(names(sortForDisplay(pantry, 'count', true, 'Dry Storage'))).toEqual([
+			'#100',
+			'#200',
+			'grill bricks',
+			'water'
+		]);
+	});
+
+	it('keeps Count descending ending at 0 under a location filter', () => {
+		expect(names(sortForDisplay(pantry, 'count', false, 'Dry Storage'))).toEqual([
+			'water',
+			'grill bricks',
+			'#100',
+			'#200'
+		]);
+	});
+
+	it('lists stocked items first when sorted by name under a location filter', () => {
+		expect(names(sortForDisplay(pantry, 'name', true, 'Dry Storage'))).toEqual([
+			'grill bricks',
+			'water',
+			'#100',
+			'#200'
+		]);
+		expect(names(sortForDisplay(pantry, 'name', false, 'Dry Storage'))).toEqual([
+			'water',
+			'grill bricks',
+			'#200',
+			'#100'
+		]);
+	});
+
+	it('judges stock by the filtered location, not the item total', () => {
+		const items = [cold('bacon', 0, 3), cold('beef', 0, 0), cold('wings', 5, 0)];
+		expect(names(sortForDisplay(items, 'name', true, 'Freezer'))).toEqual([
+			'wings',
+			'bacon',
+			'beef'
+		]);
+		expect(names(sortForDisplay(items, 'name', true, 'Refrigerator'))).toEqual([
+			'bacon',
+			'beef',
+			'wings'
+		]);
+	});
+
+	it('sorts by name alone with no filter', () => {
+		expect(names(sortForDisplay(pantry, 'name', true, 'all'))).toEqual([
+			'#100',
+			'#200',
+			'grill bricks',
+			'water'
+		]);
+	});
+
+	it('sorts Value by count × cost with ties by name, whatever the filter', () => {
+		const items = [dry('b', 2, 5), dry('a', 0, 9), dry('c', 1, 10), dry('d', 0, 1)];
+		expect(names(sortForDisplay(items, 'totalValue', true, 'Dry Storage'))).toEqual([
+			'a',
+			'd',
+			'b',
+			'c'
+		]);
+		expect(names(sortForDisplay(items, 'totalValue', false, 'all'))).toEqual(['b', 'c', 'a', 'd']);
+	});
+
+	it('does not change the array it is given', () => {
+		const copy = [...pantry];
+		sortForDisplay(pantry, 'count', true, 'Dry Storage');
+		expect(pantry).toEqual(copy);
+	});
+
+	it('returns an empty list for a missing list', () => {
+		expect(sortForDisplay(undefined, 'name', true)).toEqual([]);
 	});
 });

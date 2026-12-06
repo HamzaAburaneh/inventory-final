@@ -2,10 +2,31 @@
 	import Icon from './Icon.svelte';
 	import { STORAGE_LOCATIONS, locationLabel } from '../lib/stockLocations.js';
 	import { getStorageTypeIcon } from '../lib/tableUtils.js';
-	let { value = 'all', onchange } = $props();
+	import { slidingIndicator } from '../lib/slidingIndicator.js';
+	// `variant="calm"` is the Manage Items toolbar look: a soft tray with location
+	// icons always in colour and a shorter "All" label.
+	let { value = 'all', onchange, variant = 'default' } = $props();
+	const calm = $derived(variant === 'calm');
+
+	// The calm tray's highlight glides to the pressed segment, in that segment's colour.
+	const ACCENTS = {
+		all: 'var(--add-item-color)',
+		Freezer: 'var(--location-freezer)',
+		Refrigerator: 'var(--location-fridge)',
+		'Dry Storage': 'var(--location-dry)'
+	};
 </script>
 
-<div class="location-filter" role="group" aria-label="Filter by stock location">
+<div
+	class={['location-filter', { calm }]}
+	role="group"
+	aria-label="Filter by stock location"
+	style:--active-accent={calm ? (ACCENTS[value] ?? ACCENTS.all) : undefined}
+	{@attach calm && slidingIndicator('.segment[aria-pressed="true"]', value)}
+>
+	{#if calm}
+		<span class="tray-indicator" data-sliding-indicator aria-hidden="true"></span>
+	{/if}
 	{#each ['all', ...STORAGE_LOCATIONS] as location (location)}
 		<button
 			type="button"
@@ -17,7 +38,7 @@
 			{#if location !== 'all'}
 				<Icon name={getStorageTypeIcon(location)} size={14} class="segment-icon" />
 			{/if}
-			{location === 'all' ? 'All locations' : locationLabel(location)}
+			{location === 'all' ? (calm ? 'All' : 'All locations') : locationLabel(location)}
 		</button>
 	{/each}
 </div>
@@ -54,7 +75,8 @@
 		transition:
 			background-color 0.15s ease-out,
 			color 0.15s ease-out,
-			border-color 0.15s ease-out;
+			border-color 0.15s ease-out,
+			box-shadow 0.15s ease-out;
 	}
 	.segment[data-location='Freezer'] {
 		--segment-accent: var(--location-freezer);
@@ -90,6 +112,87 @@
 	@media (pointer: coarse) {
 		.segment {
 			min-height: 2.5rem;
+		}
+	}
+
+	/* Calm variant: soft tray, quiet segments, pressed one takes its colour's tag. */
+	.calm {
+		position: relative;
+		padding: 3px;
+		gap: 2px;
+		border: none;
+		border-radius: 10px;
+		background: var(--calm-soft);
+	}
+	.calm .segment {
+		position: relative;
+		z-index: 1;
+		gap: 6px;
+		min-height: 34px;
+		height: 34px;
+		padding: 0 12px;
+		border: none;
+		border-radius: 8px;
+		color: var(--calm-muted);
+		font-size: 13px;
+		font-weight: 500;
+	}
+	.calm .segment :global(.segment-icon) {
+		color: var(--segment-accent);
+	}
+	.calm .segment:hover:not([aria-pressed='true']) {
+		color: var(--text-color);
+		background: color-mix(in srgb, var(--text-color) 5%, var(--calm-soft));
+	}
+	/* Pressing a segment keeps the tray's soft hover instead of the default
+	   variant's darker press colour, which flashed before the highlight arrived. */
+	.calm .segment:active:not([aria-pressed='true']) {
+		background: color-mix(in srgb, var(--text-color) 5%, var(--calm-soft));
+	}
+	.calm .segment[aria-pressed='true'] {
+		color: color-mix(in srgb, var(--segment-accent) var(--shade-pct), var(--shade-base));
+		background: color-mix(in srgb, var(--segment-accent) var(--tint-pct), var(--container-bg));
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--segment-accent) 35%, var(--container-bg));
+	}
+	/* Once the indicator has landed ([data-gliding], set by slidingIndicator) it
+	   draws the pressed fill, so the segment drops its own. */
+	.calm:global([data-gliding]) .segment[aria-pressed='true'] {
+		background: transparent;
+		box-shadow: none;
+	}
+
+	.tray-indicator {
+		position: absolute;
+		top: 0;
+		left: 0;
+		z-index: 0;
+		opacity: 0;
+		pointer-events: none;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--active-accent) var(--tint-pct), var(--container-bg));
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--active-accent) 35%, var(--container-bg));
+		transition:
+			transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+			width 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+			background-color 200ms ease-out,
+			box-shadow 200ms ease-out,
+			opacity 160ms ease;
+	}
+
+	.tray-indicator:not([data-ready]) {
+		transition: opacity 160ms ease;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tray-indicator {
+			transition: none;
+		}
+	}
+	@media (max-width: 30rem) {
+		.calm .segment {
+			gap: 5px;
+			padding: 0 8px;
+			font-size: 12px;
 		}
 	}
 </style>

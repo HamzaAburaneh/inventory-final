@@ -1,15 +1,28 @@
 <script>
 	import { fade, fly, slide } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { reveal } from '../lib/resizeMotion.js';
 	import StorageSelect from './StorageSelect.svelte';
 	import Icon from './Icon.svelte';
 	import { numericInput } from '../lib/numericInput.js';
 	import { locationLabel } from '../lib/stockLocations.js';
 	import { getStorageTypeIcon } from '../lib/tableUtils.js';
 
-	let { onAdd, booths = [], collapsed = $bindable(true) } = $props();
+	// `variant="panel"` drops the collapsible card header and lays the fields out in
+	// one column, for hosting the form inside a drawer that supplies its own chrome.
+	let { onAdd, booths = [], collapsed = $bindable(true), variant = 'card' } = $props();
+
+	const isPanel = $derived(variant === 'panel');
 
 	const slideParams = $derived({ duration: prefersReducedMotion.current ? 0 : 250 });
+	// Field messages settle into their reserved slot; nothing moves around them.
+	const errorIn = $derived({
+		y: -4,
+		duration: prefersReducedMotion.current ? 0 : 180,
+		easing: cubicOut
+	});
+	const errorOut = $derived({ duration: prefersReducedMotion.current ? 0 : 120 });
 
 	let formData = $state({
 		name: '',
@@ -108,46 +121,48 @@
 	};
 </script>
 
-<div class="form-card" class:collapsed>
-	<button
-		type="button"
-		class="form-header"
-		onclick={() => (collapsed = !collapsed)}
-		aria-expanded={!collapsed}
-		aria-controls="add-item-form"
-	>
-		<span class="form-header-icon" aria-hidden="true">
-			<svg
-				width="20"
-				height="20"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-			>
-				<line x1="12" y1="5" x2="12" y2="19"></line>
-				<line x1="5" y1="12" x2="19" y2="12"></line>
-			</svg>
-		</span>
-		<div class="form-header-text">
-			<h3 class="form-title">Add New Item</h3>
-			<span class="form-subtitle">Enter item details</span>
-		</div>
-		<span class="collapse-chevron" class:open={!collapsed} aria-hidden="true">
-			<svg
-				width="20"
-				height="20"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-			>
-				<polyline points="6 9 12 15 18 9"></polyline>
-			</svg>
-		</span>
-	</button>
+<div class={['form-card', { collapsed: collapsed && !isPanel, panel: isPanel }]}>
+	{#if !isPanel}
+		<button
+			type="button"
+			class="form-header"
+			onclick={() => (collapsed = !collapsed)}
+			aria-expanded={!collapsed}
+			aria-controls="add-item-form"
+		>
+			<span class="form-header-icon" aria-hidden="true">
+				<svg
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+				>
+					<line x1="12" y1="5" x2="12" y2="19"></line>
+					<line x1="5" y1="12" x2="19" y2="12"></line>
+				</svg>
+			</span>
+			<div class="form-header-text">
+				<h3 class="form-title">Add New Item</h3>
+				<span class="form-subtitle">Enter item details</span>
+			</div>
+			<span class={['collapse-chevron', { open: !collapsed }]} aria-hidden="true">
+				<svg
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+				>
+					<polyline points="6 9 12 15 18 9"></polyline>
+				</svg>
+			</span>
+		</button>
+	{/if}
 
-	{#if !collapsed}
+	{#if isPanel || !collapsed}
 		<div id="add-item-form" class="form-content" transition:slide={slideParams}>
 			<fieldset class="form-grid" disabled={submitting}>
 				<!-- Identity -->
@@ -179,8 +194,8 @@
 								{#if errors.name}
 									<div
 										class="error-message"
-										in:fly={{ y: -8, duration: 200 }}
-										out:fade={{ duration: 100 }}
+										in:fly={errorIn}
+										out:fade={errorOut}
 										title={errors.name}
 									>
 										{errors.name}
@@ -192,7 +207,9 @@
 						<div class="form-group">
 							<span class="form-label" id="storage-label">Starting Location</span>
 							<StorageSelect bind:value={formData.storageType} labelId="storage-label" />
-							{#if errors.storageType}<p class="error-message">{errors.storageType}</p>{/if}
+							{#if errors.storageType}<p class="error-message" transition:reveal>
+									{errors.storageType}
+								</p>{/if}
 						</div>
 					</div>
 				</section>
@@ -209,7 +226,7 @@
 					</div>
 					<div class="col-fields">
 						{#if locations.length}
-							<div class="opening-row">
+							<div class="opening-row" transition:reveal>
 								{#each locations as location (location)}
 									<div class="form-group opening-group" data-location={location}>
 										<label for="opening-{location}" class="form-label opening-label">
@@ -239,9 +256,11 @@
 								</div>
 							</div>
 						{:else}
-							<p class="opening-hint">Choose a starting location to enter opening stock.</p>
+							<p class="opening-hint" transition:reveal>
+								Choose a starting location to enter opening stock.
+							</p>
 						{/if}
-						{#if errors.stock}<p class="error-message">{errors.stock}</p>{/if}
+						{#if errors.stock}<p class="error-message" transition:reveal>{errors.stock}</p>{/if}
 
 						<div class="stock-pair">
 							<div class="form-group">
@@ -263,8 +282,8 @@
 									{#if errors.lowCount}
 										<div
 											class="error-message"
-											in:fly={{ y: -8, duration: 200 }}
-											out:fade={{ duration: 100 }}
+											in:fly={errorIn}
+											out:fade={errorOut}
 											title={errors.lowCount}
 										>
 											{errors.lowCount}
@@ -291,8 +310,8 @@
 									{#if errors.cost}
 										<div
 											class="error-message"
-											in:fly={{ y: -8, duration: 200 }}
-											out:fade={{ duration: 100 }}
+											in:fly={errorIn}
+											out:fade={errorOut}
 											title={errors.cost}
 										>
 											{errors.cost}
@@ -342,9 +361,11 @@
 			</fieldset>
 
 			<div class="form-footer">
-				{#if errors.submit}<p class="error-message" role="alert">{errors.submit}</p>{/if}
+				{#if errors.submit}<p class="error-message" role="alert" transition:reveal>
+						{errors.submit}
+					</p>{/if}
 				<button
-					class="add-button transition-all duration-150 ease-out active:scale-[0.98]"
+					class="add-button transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]"
 					onclick={handleAdd}
 					disabled={submitting}
 				>
@@ -732,7 +753,10 @@
 		font-weight: 600;
 		color: var(--text-color);
 		white-space: nowrap;
-		transition: all 0.15s ease-out;
+		transition:
+			background-color 0.15s ease-out,
+			border-color 0.15s ease-out,
+			color 0.15s ease-out;
 	}
 
 	.booth-chip:hover {
@@ -751,7 +775,7 @@
 		display: none;
 		align-items: center;
 		flex-shrink: 0;
-		color: #fff;
+		color: currentColor;
 	}
 
 	.booth-check svg {
@@ -760,11 +784,11 @@
 		display: block;
 	}
 
-	/* Selected booth fills solid with its colour (matches the table's booth badges). */
+	/* Selected booth takes its colour's soft tag (matches the table's booth pills). */
 	.booth-checkbox:checked + .booth-chip {
-		border-color: var(--booth-color);
-		background: var(--booth-color);
-		color: #fff;
+		border-color: color-mix(in srgb, var(--booth-color) 35%, var(--container-bg));
+		background: color-mix(in srgb, var(--booth-color) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--booth-color) var(--shade-pct), var(--shade-base));
 	}
 
 	.booth-checkbox:checked + .booth-chip .booth-dot {
@@ -860,5 +884,120 @@
 		.form-title {
 			font-size: 1rem;
 		}
+	}
+
+	/* Panel variant: chrome-less, one column, footer pinned to the drawer's bottom. */
+	.form-card.panel {
+		display: flex;
+		flex-direction: column;
+		min-height: 100%;
+		margin: 0;
+		border: none;
+		border-radius: 0;
+		background: transparent;
+		box-shadow: none;
+	}
+
+	.panel .form-content {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+	}
+
+	.panel .form-grid {
+		flex: 1;
+		flex-direction: column;
+	}
+
+	.panel .form-col {
+		flex: none;
+		padding: 18px 24px;
+		border-right: none;
+		border-bottom: 1px solid var(--calm-row-line);
+	}
+
+	.panel .form-col:last-child {
+		border-bottom: none;
+	}
+
+	.panel .section-label {
+		margin-bottom: 0.75rem;
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: 0;
+		text-transform: none;
+		color: var(--text-color);
+	}
+
+	.panel .section-label svg {
+		color: var(--calm-muted);
+	}
+
+	.panel .form-label {
+		font-size: 13px;
+		font-weight: 500;
+		letter-spacing: 0;
+	}
+
+	.panel .form-input {
+		min-height: 40px;
+		border-width: 1px;
+		border-radius: 10px;
+		background-color: var(--container-bg);
+		font-size: 14px;
+	}
+
+	/* Error and focus rings keep their own border colours. */
+	.panel .form-input:not(.error):not(:focus) {
+		border-color: var(--calm-border);
+	}
+
+	.panel .form-input:hover:not(:focus):not(.error) {
+		border-color: color-mix(in srgb, var(--calm-muted) 45%, var(--calm-border));
+		background-color: var(--container-bg);
+	}
+
+	.panel .opening-total {
+		min-height: 40px;
+		border-color: var(--calm-border);
+		border-radius: 10px;
+		background: var(--calm-soft);
+	}
+
+	.panel .booth-chip {
+		height: 28px;
+		border: 1px solid var(--calm-border);
+		border-radius: 999px;
+		background: var(--container-bg);
+		font-weight: 500;
+	}
+
+	.panel .form-footer {
+		position: sticky;
+		bottom: 0;
+		z-index: 1;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+		padding: 16px 24px;
+		border-top: 1px solid var(--calm-border);
+		background: var(--container-bg);
+	}
+
+	.panel .add-button {
+		width: 100%;
+		height: 40px;
+		padding: 0 1rem;
+		border-radius: 10px;
+		background: var(--add-item-color);
+		color: var(--add-item-on);
+		font-size: 14px;
+		font-weight: 500;
+		letter-spacing: 0;
+	}
+
+	.panel .add-button:hover,
+	.panel .add-button:active {
+		background: color-mix(in srgb, var(--add-item-color) 88%, var(--shade-base));
 	}
 </style>

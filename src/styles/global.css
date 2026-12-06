@@ -236,6 +236,27 @@
 	--home-shell-bloom: rgba(0, 102, 255, 0.12);
 	/* The navbar's translucent surface, the same on every page. */
 	--nav-glass: rgba(255, 255, 255, 0.82);
+
+	/* === Calm surfaces (navbar, Manage Items) ===
+	   A colour's soft tag: tint it onto the card for the fill, shade it for the
+	   text that sits on that fill. Use as
+	   color-mix(in srgb, X var(--tint-pct), var(--container-bg)) and
+	   color-mix(in srgb, X var(--shade-pct), var(--shade-base)). */
+	--tint-pct: 12%;
+	--shade-pct: 62%;
+	--shade-base: #000000;
+	--calm-border: #e7e8eb;
+	--calm-head-line: #d2d5da;
+	--calm-head-shadow: rgba(16, 24, 40, 0.07);
+	--row-flash: #e6efff;
+	--calm-row-line: #f1f2f4;
+	--calm-soft: #f3f4f6;
+	--calm-muted: #6b7280;
+	--calm-faint: #b4b8bf;
+	--low-text: #c8322b;
+	--low-solid: #d93b33;
+	--low-on: #ffffff;
+	--low-row-bg: #fef6f5;
 }
 
 [data-theme='dark'] {
@@ -393,6 +414,22 @@
 	--home-shell-surface: #121214;
 	--home-shell-bloom: rgba(255, 214, 92, 0.08);
 	--nav-glass: rgba(8, 8, 10, 0.78);
+
+	--tint-pct: 18%;
+	--shade-pct: 80%;
+	--shade-base: #ffffff;
+	--calm-border: #26262b;
+	--calm-head-line: #3b3b43;
+	--calm-head-shadow: rgba(0, 0, 0, 0.5);
+	--row-flash: #26262c; /* neutral grey: no accent tint in dark */
+	--calm-row-line: #1d1d21;
+	--calm-soft: #1f1f23;
+	--calm-muted: #9a9aa3;
+	--calm-faint: #5c5c66;
+	--low-text: #f87171;
+	--low-solid: #dc4a43;
+	--low-on: #ffffff;
+	--low-row-bg: #1c1112;
 }
 
 /* While the theme is switching, suppress transitions for one frame. Transitions on
@@ -443,6 +480,7 @@ body {
 	font-size: 16px;
 	line-height: 1.6;
 	font-family:
+		Inter,
 		system-ui,
 		-apple-system,
 		'Segoe UI',
@@ -564,7 +602,8 @@ button:not(.theme-toggle) {
 	}
 }
 
-button:focus {
+/* Keyboard focus only: a mouse click shouldn't flash a ring on the button. */
+button:focus-visible {
 	outline: 2px solid var(--input-focus-border);
 	outline-offset: 2px;
 }

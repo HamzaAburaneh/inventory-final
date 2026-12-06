@@ -1,7 +1,23 @@
 <script>
 	import { fade, fly } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
 
-	let { searchValue = $bindable(''), onSearch, onClear } = $props();
+	// `variant="calm"` fills its parent (the page sets the width) with a 40px box.
+	let {
+		searchValue = $bindable(''),
+		onSearch,
+		onClear,
+		placeholder = 'Search Items',
+		variant = 'default'
+	} = $props();
+
+	// The default box drops in on its own; the calm one is part of a page that
+	// fades its toolbar in as a whole, so it doesn't move separately.
+	const enter = $derived({
+		y: -15,
+		duration: variant === 'calm' || prefersReducedMotion.current ? 0 : 200
+	});
+	const quick = $derived({ duration: prefersReducedMotion.current ? 0 : 150 });
 
 	function handleInput(event) {
 		onSearch(event.target.value);
@@ -13,13 +29,13 @@
 	}
 </script>
 
-<div class="search-container" in:fly={{ y: -15, duration: 200 }} out:fade={{ duration: 150 }}>
+<div class={['search-container', { calm: variant === 'calm' }]} in:fly={enter} out:fade={quick}>
 	<div class="search-wrapper">
 		<input
 			id="search"
 			class="search-input"
 			bind:value={searchValue}
-			placeholder="Search Items"
+			{placeholder}
 			oninput={handleInput}
 		/>
 		<label for="search" class="search-icon">
@@ -40,7 +56,7 @@
 			<button
 				class="clear-button"
 				onclick={clearSearch}
-				transition:fade={{ duration: 150 }}
+				transition:fade={quick}
 				aria-label="Clear search"
 			>
 				<svg
@@ -146,5 +162,38 @@
 		.search-input {
 			font-size: 0.875rem;
 		}
+	}
+
+	/* Calm variant (Manage Items toolbar). */
+	.calm {
+		max-width: none;
+		margin: 0;
+	}
+	.calm .search-input {
+		height: 40px;
+		padding: 0 2.25rem 0 2.35rem;
+		border: 1px solid var(--calm-border);
+		border-radius: 10px;
+		background-color: var(--container-bg);
+		font-size: 14px;
+	}
+	.calm .search-input:hover {
+		border-color: color-mix(in srgb, var(--calm-muted) 45%, var(--calm-border));
+	}
+	.calm .search-input:focus {
+		border-color: var(--add-item-color);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--add-item-color) 22%, transparent);
+	}
+	.calm .search-icon,
+	.calm .clear-button {
+		color: var(--calm-muted);
+	}
+	.calm .search-input:focus ~ .search-icon,
+	.calm .clear-button:hover {
+		color: var(--text-color);
+	}
+	.calm .search-icon svg {
+		width: 1rem;
+		height: 1rem;
 	}
 </style>

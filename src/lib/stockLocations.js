@@ -105,6 +105,24 @@ export function matchesStockLocation(item, location) {
 	return inspectItemStock(item).stockByStorage[key] > 0 || emptyStockLocation(item) === key;
 }
 
+/**
+ * Puts items holding stock in a location ahead of those that don't, keeping the
+ * order within each group (so a column sort still applies inside both).
+ * @param {object[]} items Items already in display order.
+ * @param {string} location Filter; All leaves the order untouched.
+ * @returns {object[]} Items with a positive balance there first.
+ */
+export function stockedFirst(items, location) {
+	if (!location || location === 'all') return items;
+	const key = normalizeStorageLocation(location);
+	const stocked = [];
+	const rest = [];
+	for (const item of items) {
+		(inspectItemStock(item).stockByStorage[key] > 0 ? stocked : rest).push(item);
+	}
+	return [...stocked, ...rest];
+}
+
 /** @param {object} item Item. @returns {string} Stable location sort key. */
 export function stockLocationSortKey(item) {
 	const state = inspectItemStock(item);

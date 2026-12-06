@@ -2,7 +2,12 @@ import { collection, doc, getDocs, onSnapshot, updateDoc } from 'firebase/firest
 import { db } from '../firebase';
 import { requireActiveGroupId } from './activeGroup';
 import { enqueueStockAction, getPendingStockActions } from './stockActionQueue';
-import { normalizeItemStock, stockInteger, stockLocationSortKey } from './stockLocations';
+import {
+	normalizeItemStock,
+	stockInteger,
+	stockLocationSortKey,
+	stockedFirst
+} from './stockLocations';
 /** @typedef {import('../types').Item} Item */
 
 function itemsCol() {
@@ -195,4 +200,27 @@ export function sortItems(items, column, ascending) {
  */
 export function applySorting(items, column, ascending) {
 	return sortItems(items, column, ascending);
+}
+
+/**
+ * The Manage Items display order. Value sorts by count × cost (ties by name);
+ * other columns use sortItems. Under a location filter with the default Name
+ * sort, items holding stock there come first; any other column sort the person
+ * picks wins outright, so Count ascending still starts at 0.
+ * @param {Item[]} items Items to show (already filtered).
+ * @param {string} column Sort column, or 'totalValue'.
+ * @param {boolean} ascending Sort direction.
+ * @param {string} [location] Location filter; 'all' for none.
+ * @returns {Item[]} Items in display order.
+ */
+export function sortForDisplay(items, column, ascending, location = 'all') {
+	if (!Array.isArray(items)) return [];
+	if (column === 'totalValue') {
+		const value = (/** @type {Item} */ item) =>
+			(Number(item.count) || 0) * (Number(item.cost) || 0);
+		const byName = sortItems(items, 'name', true);
+		return byName.sort((a, b) => (ascending ? value(a) - value(b) : value(b) - value(a)));
+	}
+	const sorted = sortItems(items, column, ascending);
+	return column === 'name' ? stockedFirst(sorted, location) : sorted;
 }

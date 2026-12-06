@@ -14,10 +14,12 @@
 	import { fade, fly } from 'svelte/transition';
 	import { cubicIn } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { applySorting } from '../../lib/items';
+	import { sortForDisplay } from '../../lib/items';
 	import { listBooths } from '../../lib/booths';
 	import { numericInput } from '../../lib/numericInput.js';
 	import { smoothResize } from '../../lib/resizeMotion.js';
+	import { closeOnBackdrop } from '../../lib/dialogBackdrop.js';
+	import { isLowStock } from '../../lib/tableUtils.js';
 	import { onMount } from 'svelte';
 
 	let currentSortColumn = $state('name');
@@ -55,6 +57,7 @@
 	const boothsById = $derived(Object.fromEntries(booths.map((b) => [b.id, b])));
 	const searchTermValue = $derived(search.term);
 	const reduceMotion = $derived(prefersReducedMotion.current);
+	const pageFade = $derived({ duration: reduceMotion ? 0 : 220 });
 
 	// Global scroll preservation
 	let lastScrollPosition = 0;
@@ -90,6 +93,56 @@
 		}, 0)
 	);
 
+	// Page summary: "{N} items · {value} in stock · {L} running low".
+	const isFiltered = $derived(searchTermValue !== '' || locationFilter !== 'all');
+	const lowItemsCount = $derived(filteredItemsList.filter(isLowStock).length);
+	const itemWord = (n) => (n === 1 ? 'item' : 'items');
+	const countSummary = $derived(
+		isFiltered
+			? `${filteredItemsList.length} of ${items.length} ${itemWord(items.length)}`
+			: `${items.length} ${itemWord(items.length)}`
+	);
+
+	// "Add item" drawer: a modal <dialog> kept mounted so a failed add keeps its
+	// values. Closing plays the slide-out first (skipped for reduced motion).
+	let drawerEl = $state();
+	let addButtonEl = $state();
+	let drawerClosing = $state(false);
+
+	function openDrawer() {
+		if (!drawerEl || drawerEl.open) return;
+		drawerClosing = false;
+		drawerEl.showModal();
+	}
+
+	function closeDrawer() {
+		if (!drawerEl?.open || drawerClosing) return;
+		if (reduceMotion) {
+			drawerEl.close();
+			return;
+		}
+		drawerClosing = true;
+		const dialog = drawerEl;
+		const finish = () => {
+			clearTimeout(fallback);
+			dialog.removeEventListener('animationend', onEnd);
+			if (dialog.open) dialog.close();
+			drawerClosing = false;
+		};
+		const onEnd = (event) => {
+			if (event.target === dialog) finish();
+		};
+		// In case the animation never reports its end (e.g. the tab is hidden).
+		const fallback = setTimeout(finish, 400);
+		dialog.addEventListener('animationend', onEnd);
+	}
+
+	const handleDrawerAdd = async (payload) => {
+		const result = await handleItemAdd(payload);
+		if (result?.status === 'applied' || result?.status === 'queued') closeDrawer();
+		return result;
+	};
+
 	const formatCurrency = (value) => {
 		return new Intl.NumberFormat('en-CA', {
 			style: 'currency',
@@ -103,17 +156,9 @@
 		setTotalItems(filteredItemsList.length);
 	});
 
-	const sortedItems = $derived.by(() => {
-		if (currentSortColumn === 'totalValue') {
-			// Custom sorting for total value (count * cost)
-			return [...filteredItemsList].sort((a, b) => {
-				const aTotal = (a.count || 0) * (a.cost || 0);
-				const bTotal = (b.count || 0) * (b.cost || 0);
-				return sortAscending ? aTotal - bTotal : bTotal - aTotal;
-			});
-		}
-		return applySorting(filteredItemsList, currentSortColumn, sortAscending);
-	});
+	const sortedItems = $derived(
+		sortForDisplay(filteredItemsList, currentSortColumn, sortAscending, locationFilter)
+	);
 
 	const paginatedItemsList = $derived.by(() => {
 		if ($itemsPerPage === 'all') {
@@ -301,58 +346,118 @@
 {#if itemsLoaded}
 	<div class="page-container">
 		<StockQueuePanel />
-		<!-- Form Section -->
-		<div class="form-section">
-			<ItemForm onAdd={handleItemAdd} {booths} />
-		</div>
 
-		<!-- Inventory Section -->
-		<div class="inventory-section">
-			<div class="inventory-header">
-				<h2 class="inventory-title">Inventory Items</h2>
-				<div class="inventory-stats">
-					<span class="stats-text">{filteredItemsList.length} of {items.length} items</span>
-					<span class="stats-text total-value"
-						>Total Value: {formatCurrency(totalInventoryValue)}</span
-					>
-				</div>
+		<!-- The loading skeleton already holds this layout, so the header and toolbar
+		     just fade in over it; the rows bring their own soft rise. -->
+		<header class="page-head" in:fade|global={pageFade}>
+			<div class="title-block">
+				<h1>Items</h1>
+				<p class="summary">
+					<span>{countSummary}</span>
+					<span class="sep" aria-hidden="true">·</span>
+					<span>{formatCurrency(totalInventoryValue)} in stock</span>
+					{#if lowItemsCount > 0}
+						<span class="sep" aria-hidden="true">·</span>
+						<span class="low">{lowItemsCount} running low</span>
+					{/if}
+				</p>
 			</div>
+			<button
+				type="button"
+				class="add-btn"
+				aria-haspopup="dialog"
+				bind:this={addButtonEl}
+				onclick={openDrawer}
+			>
+				<svg
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2.25"
+					stroke-linecap="round"
+					aria-hidden="true"
+				>
+					<line x1="12" y1="5" x2="12" y2="19"></line>
+					<line x1="5" y1="12" x2="19" y2="12"></line>
+				</svg>
+				Add item
+			</button>
+		</header>
 
-			<div class="search-section">
+		<div class="toolbar" in:fade|global={pageFade}>
+			<div class="toolbar-search">
 				<SearchBar
+					variant="calm"
+					placeholder="Search items"
 					searchValue={searchTermValue}
 					onSearch={handleSearch}
 					onClear={handleClearSearch}
 				/>
 			</div>
-
 			<StockLocationFilter
+				variant="calm"
 				value={locationFilter}
 				onchange={(value) => {
 					locationFilter = value;
 					paginationStore.setCurrentPage(1);
 				}}
 			/>
+		</div>
 
-			<div class="table-section">
-				<Table
-					paginatedItems={paginatedItemsList}
-					onEdit={handleEdit}
-					onDelete={handleDelete}
-					{boothsById}
-					{sortBy}
-					{currentSortColumn}
-					{sortAscending}
-				/>
-			</div>
-
-			<div class="pagination-section">
+		<section
+			class="items-card"
+			aria-label="Items"
+			{@attach smoothResize({ content: '.table-wrapper' })}
+		>
+			<Table
+				paginatedItems={paginatedItemsList}
+				onEdit={handleEdit}
+				onDelete={handleDelete}
+				{boothsById}
+				{sortBy}
+				{currentSortColumn}
+				{sortAscending}
+				viewKey={`${locationFilter}:${$currentPage}:${$itemsPerPage}:${searchTermValue}`}
+			/>
+			<div class="pagination-row">
 				<Pagination store={paginationStore} />
 			</div>
-		</div>
+		</section>
 	</div>
+
+	<dialog
+		class={['drawer', { closing: drawerClosing }]}
+		aria-labelledby="new-item-title"
+		bind:this={drawerEl}
+		{@attach closeOnBackdrop(closeDrawer)}
+		oncancel={(event) => {
+			event.preventDefault();
+			closeDrawer();
+		}}
+		onclose={() => addButtonEl?.focus()}
+	>
+		<div class="drawer-head">
+			<h2 id="new-item-title">New item</h2>
+			<button type="button" class="drawer-close" aria-label="Close" onclick={closeDrawer}>
+				<svg
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					aria-hidden="true"
+				>
+					<line x1="18" y1="6" x2="6" y2="18"></line>
+					<line x1="6" y1="6" x2="18" y2="18"></line>
+				</svg>
+			</button>
+		</div>
+		<div class="drawer-body">
+			<ItemForm variant="panel" onAdd={handleDrawerAdd} {booths} />
+		</div>
+	</dialog>
 {:else}
-	<TableSkeleton />
+	<TableSkeleton variant="items" />
 {/if}
 
 {#snippet fieldIcon(field)}
@@ -466,89 +571,335 @@
 
 <style>
 	.page-container {
-		max-width: 95%;
-		margin: 0 auto;
-		padding: 1rem;
-		min-height: 100vh;
+		display: flex;
+		flex-direction: column;
+		gap: 24px;
 		width: 100%;
+		max-width: 1280px;
+		min-height: 100vh;
+		margin: 0 auto;
+		padding: 40px 32px 64px;
+		background: var(--background-color);
 	}
 
-	.form-section {
-		margin-bottom: 1rem;
-	}
-
-	.inventory-section {
-		background: var(--container-bg);
-		border-radius: var(--border-radius);
-		padding: 0;
-		box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-		border: 1px solid var(--table-border-color);
-		overflow: hidden;
-	}
-
-	.inventory-header {
-		background: var(--table-header-bg);
-		padding: 0.6rem 1.25rem;
-		border-bottom: 1px solid var(--table-border-color);
+	/* Header: title + summary on the left, primary action on the right. */
+	.page-head {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
 		justify-content: space-between;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.5rem 1rem;
+		gap: 16px;
 	}
 
-	.inventory-title {
+	.title-block {
+		min-width: 0;
+	}
+
+	.page-head h1 {
 		margin: 0;
-		font-size: var(--text-2xl);
-		font-weight: var(--font-weight-bold);
+		font-size: 28px;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+		line-height: 1.2;
 		color: var(--text-color);
-		letter-spacing: -0.025em;
 	}
 
-	.inventory-stats {
+	.summary {
 		display: flex;
-		align-items: center;
 		flex-wrap: wrap;
-		gap: 0.5rem;
+		align-items: baseline;
+		column-gap: 6px;
+		margin: 4px 0 0;
+		font-size: 14px;
+		color: var(--calm-muted);
+		font-variant-numeric: tabular-nums;
 	}
 
-	.stats-text {
-		font-size: 0.8rem;
-		color: var(--text-color-dimmed);
+	.summary .sep {
+		color: var(--calm-faint);
+	}
+
+	.summary .low {
+		color: var(--low-text);
 		font-weight: 500;
-		padding: 0.3rem 0.75rem;
-		background: var(--hover-bg-color);
-		border-radius: var(--border-radius);
-		border: 1px solid var(--table-border-color);
-		white-space: nowrap;
 	}
 
-	@media (max-width: 640px) {
-		.inventory-header {
-			flex-direction: column;
-			align-items: stretch;
-		}
-
-		.inventory-stats {
-			width: 100%;
-			flex-direction: column;
-			align-items: stretch;
-		}
-
-		.stats-text {
-			flex: none;
-			width: 100%;
-			text-align: center;
-			padding: 0.5rem 0.75rem;
-			font-size: 0.8rem;
-		}
-	}
-
-	.stats-text.total-value {
+	.add-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 40px;
+		min-height: 40px;
+		padding: 0 16px 0 14px;
+		border: none;
+		border-radius: 10px;
 		background: var(--add-item-color);
 		color: var(--add-item-on);
+		font: inherit;
+		font-size: 14px;
+		font-weight: 500;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			background-color 0.15s ease-out,
+			transform 0.12s ease-out;
+	}
+
+	.add-btn svg {
+		width: 16px;
+		height: 16px;
+	}
+
+	.add-btn:hover {
+		background: color-mix(in srgb, var(--add-item-color) 88%, var(--shade-base));
+	}
+
+	.add-btn:active {
+		transform: scale(0.98);
+	}
+
+	.add-btn:focus {
+		outline: none;
+	}
+
+	.add-btn:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 2px;
+	}
+
+	/* Toolbar: search + location filter. */
+	.toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
+	}
+
+	.toolbar-search {
+		flex: 1 1 240px;
+		min-width: min(240px, 100%);
+		max-width: 420px;
+	}
+
+	/* Table card. Not overflow:hidden — the rows-per-page menu must escape it; the
+	   table rounds its own top corners. */
+	/* The card eases to its new height as rows come and go (smoothResize); while it
+	   does, the pagination row rides its bottom edge. */
+	.items-card {
+		display: flex;
+		flex-direction: column;
+		background: var(--container-bg);
+		border: 1px solid var(--calm-border);
+		border-radius: 12px;
+	}
+
+	.items-card:global([data-resizing]) .pagination-row {
+		position: sticky;
+		bottom: 0;
+		margin-top: auto;
+		background: var(--container-bg);
+	}
+
+	/* Tablet and desktop: the page is at least one screen tall (below the 61px
+	   navbar, 60px plus its 1px border, and <main>'s padding), and the card
+	   stretches into whatever height is left, so the page doesn't scroll; only
+	   the table's rows do. The table
+	   never goes below ten rows (Table's --fit-rows), so a short screen scrolls
+	   the page a little rather than hiding the tenth row. */
+	@media (min-width: 48.0625rem) {
+		/* Tighter spacing (main's own padding is the gap under the navbar) so
+		   ten rows, the header and the toolbar fit one screen. */
+		.page-container {
+			min-height: calc(100dvh - 61px - 2rem);
+			gap: 16px;
+			padding-top: 0;
+			padding-bottom: 16px;
+		}
+
+		.items-card {
+			flex: 1 1 auto;
+		}
+	}
+
+	@media (min-width: 1024px) {
+		.page-container {
+			min-height: calc(100dvh - 61px - 3rem);
+		}
+	}
+
+	.pagination-row {
+		padding: 12px 20px;
+		border-top: 1px solid var(--calm-row-line);
+	}
+
+	/* Add-item drawer (right side, full height). */
+	.drawer {
+		position: fixed;
+		inset: 0 0 0 auto;
+		width: min(440px, 100vw);
+		max-width: 100vw;
+		height: 100dvh;
+		max-height: 100dvh;
+		margin: 0;
+		padding: 0;
+		border: none;
+		border-left: 1px solid var(--calm-border);
+		background: var(--container-bg);
+		color: var(--text-color);
+		box-shadow: var(--nav-dropdown-shadow);
+	}
+
+	.drawer[open] {
+		display: flex;
+		flex-direction: column;
+		animation: drawer-in 260ms cubic-bezier(0.2, 0, 0, 1);
+	}
+
+	.drawer::backdrop {
+		background: var(--modal-backdrop);
+	}
+
+	.drawer[open]::backdrop {
+		animation: scrim-in 260ms ease-out;
+	}
+
+	.drawer.closing {
+		animation: drawer-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+	}
+
+	.drawer.closing::backdrop {
+		animation: scrim-out 200ms ease-in forwards;
+	}
+
+	@keyframes drawer-in {
+		from {
+			transform: translateX(100%);
+		}
+	}
+
+	@keyframes drawer-out {
+		to {
+			transform: translateX(100%);
+		}
+	}
+
+	@keyframes scrim-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@keyframes scrim-out {
+		to {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.drawer[open],
+		.drawer[open]::backdrop,
+		.drawer.closing,
+		.drawer.closing::backdrop {
+			animation: none;
+		}
+
+		.add-btn:active {
+			transform: none;
+		}
+	}
+
+	.drawer-head {
+		display: flex;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 16px 16px 16px 24px;
+		border-bottom: 1px solid var(--calm-border);
+	}
+
+	.drawer-head h2 {
+		margin: 0;
+		font-size: 18px;
 		font-weight: 600;
-		border-color: var(--add-item-color);
+		letter-spacing: -0.01em;
+		color: var(--text-color);
+	}
+
+	.drawer-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		min-height: 0;
+		padding: 0;
+		border: none;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--calm-muted);
+		cursor: pointer;
+		transition:
+			background-color 0.15s ease-out,
+			color 0.15s ease-out;
+	}
+
+	.drawer-close svg {
+		width: 18px;
+		height: 18px;
+	}
+
+	.drawer-close:hover {
+		background: var(--calm-soft);
+		color: var(--text-color);
+	}
+
+	.drawer-close:focus {
+		outline: none;
+	}
+
+	.drawer-close:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 1px;
+	}
+
+	.drawer-body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	/* Phones: tighter page, full-width drawer, cards stand on the page. */
+	@media (max-width: 48rem) {
+		.page-container {
+			gap: 16px;
+			padding: 24px 16px 48px;
+		}
+
+		.toolbar-search {
+			flex-basis: 100%;
+			max-width: none;
+		}
+
+		.items-card {
+			border: none;
+			background: transparent;
+		}
+
+		.items-card:global([data-resizing]) .pagination-row {
+			background: var(--background-color);
+		}
+
+		.pagination-row {
+			padding: 12px 0 0;
+			border-top: none;
+		}
+
+		.drawer {
+			width: 100vw;
+			border-left: none;
+		}
 	}
 
 	.booths-container {
@@ -590,7 +941,9 @@
 		background: var(--input-bg);
 		border: 2px solid var(--input-border-color);
 		border-radius: var(--border-radius);
-		transition: all 0.15s ease-out;
+		transition:
+			background-color 0.15s ease-out,
+			border-color 0.15s ease-out;
 		min-height: 50px;
 		overflow: hidden;
 		width: 100%;
@@ -607,8 +960,6 @@
 	.booth-card:hover {
 		border-color: var(--input-hover-border-color);
 		background: var(--input-hover-bg);
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 	}
 
 	.booth-indicator {
@@ -619,7 +970,9 @@
 		width: 4px;
 		background: var(--booth-color);
 		opacity: 0.7;
-		transition: all 0.15s ease-out;
+		transition:
+			width 0.15s ease-out,
+			opacity 0.15s ease-out;
 	}
 
 	.booth-name {
@@ -651,8 +1004,7 @@
 	.checkmark {
 		opacity: 0;
 		color: var(--booth-color);
-		transition: all 0.15s ease-out;
-		transform: scale(0.8);
+		transition: opacity 0.15s ease-out;
 		flex-shrink: 0;
 		margin-left: 0.25rem;
 	}
@@ -681,7 +1033,6 @@
 
 	.booth-checkbox:checked + .booth-card .checkmark {
 		opacity: 1;
-		transform: scale(1);
 	}
 
 	.booth-checkbox:checked + .booth-card .booth-name {
@@ -703,21 +1054,6 @@
 			background: color-mix(in srgb, var(--booth-color) 15%, var(--container-bg));
 			border-color: var(--booth-color);
 		}
-	}
-
-	.search-section {
-		padding: 0.75rem 1.25rem;
-		border-bottom: 1px solid var(--table-border-color);
-	}
-
-	.table-section {
-		padding: 0;
-	}
-
-	.pagination-section {
-		padding: 0.6rem 1.25rem;
-		border-top: 1px solid var(--table-border-color);
-		background: var(--hover-bg-color);
 	}
 
 	/* Edit modal */
@@ -882,61 +1218,5 @@
 	.confirm-btn:hover {
 		background: var(--add-item-color);
 		color: var(--add-item-on);
-	}
-
-	/* Responsive Design */
-	@media (min-width: 640px) {
-		.page-container {
-			max-width: 98%;
-			padding: 1.5rem;
-		}
-	}
-
-	@media (min-width: 768px) {
-		.page-container {
-			max-width: 96%;
-			padding: 2rem;
-		}
-
-		.inventory-header {
-			padding: 0.7rem 2rem;
-		}
-
-		.search-section {
-			padding: 0.85rem 2rem;
-		}
-
-		.pagination-section {
-			padding: 0.7rem 2rem;
-		}
-
-		.inventory-title {
-			font-size: 1.1rem;
-		}
-	}
-
-	@media (min-width: 1024px) {
-		.page-container {
-			max-width: 94%;
-			padding: 2.5rem;
-		}
-
-		.form-section {
-			margin-bottom: 2.5rem;
-		}
-	}
-
-	@media (min-width: 1280px) {
-		.page-container {
-			max-width: 92%;
-			padding: 3rem;
-		}
-	}
-
-	@media (min-width: 1536px) {
-		.page-container {
-			max-width: 90%;
-			padding: 3.5rem;
-		}
 	}
 </style>

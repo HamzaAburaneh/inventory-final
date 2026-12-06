@@ -261,7 +261,7 @@
 					opacity="0.42"
 				/>
 			</svg>
-			<span class="brand-text">Stock<span class="brand-accent">Sense</span></span>
+			<span class="brand-text">StockSense</span>
 		</a>
 
 		<!-- ── Desktop links: the accent pill glides to the current page ── -->
@@ -276,7 +276,6 @@
 								class={['nav-link', currentPath === link.path && 'active']}
 								aria-current={currentPath === link.path ? 'page' : undefined}
 							>
-								{@render navIcon(link.icon, 15)}
 								{link.label}
 							</a>
 						</li>
@@ -302,11 +301,6 @@
 		<div class="desktop-theme-toggle">
 			<ThemeToggle />
 		</div>
-
-		<!-- ── Divider: separates the utility cluster from the account ── -->
-		{#if user}
-			<span class="nav-divider" aria-hidden="true"></span>
-		{/if}
 
 		<!-- ── Desktop right controls — account avatar only ── -->
 		<div class="nav-controls">
@@ -477,12 +471,14 @@
 		--nb-hover-bg: var(--nav-hover-bg);
 		--nb-accent: var(--tech-accent);
 		--nb-accent-rgb: var(--tech-accent-rgb);
-		--nb-on-accent: var(--nav-on-accent);
 		--nb-raised: var(--nav-raised);
 		--nb-avatar-fg: var(--nav-avatar-text);
 		--nb-danger: var(--nav-danger-text);
 		--nb-danger-bg: var(--nav-danger-surface);
 		--nb-dropdown-shadow: var(--nav-dropdown-shadow);
+		/* The current page: the accent tinted onto the card, with shaded accent text. */
+		--nb-current-bg: color-mix(in srgb, var(--nb-accent) var(--tint-pct), var(--container-bg));
+		--nb-current-text: color-mix(in srgb, var(--nb-accent) var(--shade-pct), var(--shade-base));
 	}
 
 	/* ── Shell: a flat, translucent bar along the top ── */
@@ -513,8 +509,8 @@
 	.nav-inner {
 		max-width: 1280px;
 		margin: 0 auto;
-		padding: 0 1.75rem;
-		height: 56px;
+		padding: 0 2rem;
+		height: 60px;
 		display: flex;
 		align-items: center;
 		gap: 0;
@@ -523,10 +519,10 @@
 	/* ── Logo ── */
 	.brand {
 		color: var(--tech-title);
-		font-size: 1.35rem;
+		font-size: 1.0625rem;
 		/* Was 300 — too light to hold up against the dark hero backdrop. */
 		font-weight: 600;
-		letter-spacing: -0.025em;
+		letter-spacing: -0.02em;
 		line-height: 1;
 		text-decoration: none;
 		transition: opacity 0.4s ease;
@@ -535,12 +531,12 @@
 		gap: 0.55rem;
 		min-height: 48px;
 		flex-shrink: 0;
-		margin-right: 1.5rem;
+		margin-right: 1.75rem;
 	}
 
 	.brand-mark {
-		width: 1.5rem;
-		height: 1.5rem;
+		width: 1.375rem;
+		height: 1.375rem;
 		flex-shrink: 0;
 		color: var(--nb-accent);
 	}
@@ -558,10 +554,6 @@
 	.brand-text {
 		position: relative;
 	}
-	.brand-accent {
-		color: var(--nb-accent);
-		font-weight: 600;
-	}
 
 	/* ── Nav links ─────────────────────────────── */
 	.nav-links-wrap {
@@ -573,7 +565,7 @@
 	.nav-links {
 		display: flex;
 		align-items: center;
-		gap: 2px;
+		gap: 4px;
 		list-style: none;
 		margin: 0;
 		padding: 0;
@@ -584,13 +576,11 @@
 		z-index: 1;
 		display: inline-flex;
 		align-items: center;
-		gap: 7px;
-		height: 38px;
-		padding: 0 15px;
-		border-radius: 999px;
-		font-size: 0.8125rem;
-		font-weight: 600;
-		letter-spacing: 0.01em;
+		height: 36px;
+		padding: 0 12px;
+		border-radius: 8px;
+		font-size: 0.875rem;
+		font-weight: 500;
 		color: var(--nb-muted);
 		text-decoration: none;
 		white-space: nowrap;
@@ -599,21 +589,17 @@
 			background-color 0.18s ease;
 	}
 
-	.nav-link :global(svg) {
-		flex-shrink: 0;
-	}
-
 	.nav-link:hover:not(.active) {
 		color: var(--nb-text);
 		background: var(--nb-hover-bg);
 	}
 
-	/* The current page is a filled accent pill. The sliding indicator draws it once
+	/* The current page is a soft accent pill. The sliding indicator draws it once
 	   it has landed ([data-gliding]); until then the link fills itself, so it is
-	   never invisible (on-accent text over the glass). */
+	   never invisible. */
 	.nav-link.active {
-		color: var(--nb-on-accent);
-		background: var(--nb-accent);
+		color: var(--nb-current-text);
+		background: var(--nb-current-bg);
 	}
 
 	/* `data-gliding` is set at runtime by slidingIndicator, hence :global. */
@@ -649,8 +635,8 @@
 	}
 
 	.nav-indicator {
-		background: var(--nb-accent);
-		border-radius: 999px;
+		background: var(--nb-current-bg);
+		border-radius: 8px;
 	}
 
 	/* ── Spacer ────────────────────────────────── */
@@ -664,21 +650,12 @@
 		align-items: center;
 	}
 
-	/* Vertical hairline that visually splits the toggle from the account */
-	.nav-divider {
-		display: none;
-		width: 1px;
-		height: 22px;
-		margin: 0 1.25rem;
-		background: color-mix(in srgb, var(--nb-text) 18%, transparent);
-		flex-shrink: 0;
-	}
-
 	/* ── Right controls ────────────────────────── */
 	.nav-controls {
 		display: none;
 		align-items: center;
 		gap: 6px;
+		margin-left: 0.5rem;
 	}
 
 	/* ── Profile button — bare avatar, Monday.com style ─── */
@@ -699,14 +676,12 @@
 		cursor: pointer;
 		outline: none;
 		-webkit-tap-highlight-color: transparent;
-		transition:
-			opacity 0.15s ease,
-			transform 0.15s ease;
+		transition: opacity 0.15s ease-out;
 	}
 
+	/* Calm: colour-only hover, no scale pop. */
 	.profile-btn:hover {
 		opacity: 0.85;
-		transform: scale(1.06);
 	}
 
 	/* No ring on click — keyboard focus only, and it's a soft accent halo */
@@ -731,9 +706,8 @@
 		border-radius: 50%;
 		background: var(--nb-accent);
 		color: var(--nb-avatar-fg);
-		font-size: 0.65rem;
-		font-weight: 700;
-		letter-spacing: 0.04em;
+		font-size: 12px;
+		font-weight: 600;
 		line-height: 1;
 		user-select: none;
 	}
@@ -951,7 +925,7 @@
 		background: var(--nb-surface);
 		border-bottom: 1px solid var(--nb-border);
 		padding: 10px 12px 4px;
-		max-height: calc(100dvh - 56px);
+		max-height: calc(100dvh - 60px);
 		overflow-y: auto;
 		overscroll-behavior: contain;
 	}
@@ -1167,9 +1141,6 @@
 		.desktop-theme-toggle {
 			display: flex;
 		}
-		.nav-divider {
-			display: block;
-		}
 		.mob-bar-avatar,
 		.burger {
 			display: none;
@@ -1186,17 +1157,9 @@
 			margin-right: 0.75rem;
 		}
 		.nav-link {
-			gap: 4px;
 			height: 34px;
-			padding: 0 8px;
-			font-size: 0.75rem;
-		}
-		.nav-link :global(svg) {
-			width: 13px;
-			height: 13px;
-		}
-		.nav-divider {
-			margin: 0 0.75rem;
+			padding: 0 9px;
+			font-size: 0.8125rem;
 		}
 	}
 

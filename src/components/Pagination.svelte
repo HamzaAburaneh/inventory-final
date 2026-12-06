@@ -93,21 +93,19 @@
 		}
 	}
 
-	/** Close the dropdown when clicking anywhere outside the select. */
-	function clickOutside(node, onOutside) {
-		const handler = (event) => {
-			if (!node.contains(event.target)) onOutside();
-		};
-		document.addEventListener('click', handler, true);
-		return {
-			destroy() {
-				document.removeEventListener('click', handler, true);
-			}
+	/** Attachment: close the dropdown when clicking anywhere outside the select. */
+	function clickOutside(onOutside) {
+		return (node) => {
+			const handler = (event) => {
+				if (!node.contains(event.target)) onOutside();
+			};
+			document.addEventListener('click', handler, true);
+			return () => document.removeEventListener('click', handler, true);
 		};
 	}
 </script>
 
-<div class="pagination-controls" class:compact>
+<div class={['pagination-controls', { compact }]}>
 	<div class="pagination-buttons">
 		<button
 			class="pagination-button"
@@ -130,13 +128,12 @@
 		</button>
 	</div>
 	<div class="items-per-page">
-		<span class="items-per-page-label" id="items-per-page-label">Items per page:</span>
-		<div class="select" use:clickOutside={() => closeMenu()}>
+		<span class="items-per-page-label" id="items-per-page-label">Rows per page</span>
+		<div class="select" {@attach clickOutside(() => closeMenu())}>
 			<button
 				type="button"
 				bind:this={triggerEl}
-				class="select-trigger"
-				class:open={menuOpen}
+				class={['select-trigger', { open: menuOpen }]}
 				aria-haspopup="listbox"
 				aria-expanded={menuOpen}
 				aria-labelledby="items-per-page-label"
@@ -144,7 +141,7 @@
 				onkeydown={onTriggerKey}
 			>
 				<span class="select-value-text">{optionLabel($itemsPerPage)}</span>
-				<span class="select-chevron" class:open={menuOpen} aria-hidden="true">
+				<span class={['select-chevron', { open: menuOpen }]} aria-hidden="true">
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 						<polyline points="6 9 12 15 18 9"></polyline>
 					</svg>
@@ -166,8 +163,7 @@
 							type="button"
 							role="option"
 							aria-selected={$itemsPerPage === option}
-							class="select-option"
-							class:selected={$itemsPerPage === option}
+							class={['select-option', { selected: $itemsPerPage === option }]}
 							onclick={() => chooseItemsPerPage(option)}
 						>
 							<span class="select-option-main">{optionLabel(option)}</span>
@@ -194,6 +190,8 @@
 		padding: 0;
 		flex-wrap: wrap;
 		gap: 1rem;
+		font-size: 13px;
+		color: var(--calm-muted);
 	}
 
 	.pagination-buttons {
@@ -202,13 +200,19 @@
 		gap: 0.5rem;
 	}
 
+	/* Quiet square buttons. */
 	.pagination-button {
-		background-color: var(--table-cell-bg);
-		color: var(--text-color);
-		border: 1px solid var(--table-border-color);
-		border-radius: var(--border-radius);
-		padding: 0.35rem 0.7rem;
-		font-size: 0.85rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		background-color: transparent;
+		color: var(--calm-muted);
+		border: 1px solid var(--calm-border);
+		border-radius: 8px;
+		font-size: 12px;
 		cursor: pointer;
 		min-height: 0;
 		transition:
@@ -217,18 +221,25 @@
 	}
 
 	.pagination-button:hover:not(:disabled) {
-		background-color: var(--hover-bg-color);
+		background-color: var(--calm-soft);
+		color: var(--text-color);
+	}
+
+	.pagination-button:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 1px;
 	}
 
 	.pagination-button:disabled {
-		opacity: 0.5;
+		opacity: 0.45;
 		cursor: not-allowed;
 	}
 
 	.pagination-info {
-		font-size: 0.85rem;
-		color: var(--text-color);
-		padding: 0 0.75rem;
+		font-size: 13px;
+		color: var(--calm-muted);
+		font-variant-numeric: tabular-nums;
+		padding: 0 0.5rem;
 	}
 
 	.items-per-page {
@@ -238,8 +249,8 @@
 	}
 
 	.items-per-page-label {
-		font-size: 0.85rem;
-		color: var(--text-color);
+		font-size: 13px;
+		color: var(--calm-muted);
 	}
 
 	/* Custom items-per-page dropdown — matches the storage-type select on ManageItems. */
@@ -253,13 +264,15 @@
 		justify-content: space-between;
 		gap: 0.4rem;
 		min-width: 3.75rem;
-		padding: 0.35rem 0.45rem 0.35rem 0.6rem;
-		border: 1.5px solid var(--input-border-color);
-		border-radius: var(--border-radius);
-		background-color: var(--input-bg);
-		color: var(--input-text);
-		font-size: 0.85rem;
+		height: 32px;
+		padding: 0 0.45rem 0 0.65rem;
+		border: 1px solid var(--calm-border);
+		border-radius: 8px;
+		background-color: var(--container-bg);
+		color: var(--text-color);
+		font-size: 13px;
 		font-weight: 500;
+		font-variant-numeric: tabular-nums;
 		text-align: left;
 		cursor: pointer;
 		min-height: 0;
@@ -271,8 +284,7 @@
 	}
 
 	.select-trigger:hover:not(.open) {
-		border-color: var(--input-hover-border-color);
-		background-color: var(--input-hover-bg);
+		background-color: var(--calm-soft);
 	}
 
 	/* Suppress the global button:focus outline; keep the accent ring below. */
@@ -297,7 +309,7 @@
 	.select-chevron {
 		display: inline-flex;
 		flex-shrink: 0;
-		color: var(--text-color-dimmed);
+		color: var(--calm-muted);
 		transition: transform 0.2s ease-out;
 	}
 
@@ -325,9 +337,9 @@
 		gap: 0.15rem;
 		padding: 0.3rem;
 		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		border-radius: var(--border-radius);
-		box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.22);
+		border: 1px solid var(--calm-border);
+		border-radius: 10px;
+		box-shadow: var(--nav-dropdown-shadow);
 	}
 
 	.select-option {

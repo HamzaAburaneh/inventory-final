@@ -22,6 +22,15 @@ let gid;
 let otherGid;
 const sessions = {};
 
+// A well-formed invite code (16 characters, no O/0/I/1), unique per call.
+const newCode = () =>
+	randomUUID()
+		.replaceAll('-', '')
+		.slice(0, 16)
+		.toUpperCase()
+		.replace(/[01]/g, (digit) => (digit === '0' ? 'G' : 'H'));
+const SEED_CODE = newCode();
+
 const denied = (promise) => expect(promise).rejects.toMatchObject({ code: 'permission-denied' });
 // A refused write rejects, which fails the test with the rules error.
 const allowed = async (promise) => {
@@ -39,10 +48,10 @@ test.beforeAll(async () => {
 	const otherOwner = await createAccount(admin.auth);
 
 	const db = admin.db;
-	await db.doc(`groups/${gid}`).set({ name: 'G', ownerId: owner.uid, inviteCode: 'SEED22' });
+	await db.doc(`groups/${gid}`).set({ name: 'G', ownerId: owner.uid, inviteCode: SEED_CODE });
 	await db.doc(`groups/${gid}/members/${owner.uid}`).set({ role: 'owner' });
 	await db.doc(`groups/${gid}/members/${member.uid}`).set({ role: 'member' });
-	await db.doc(`inviteCodes/SEED22`).set({ groupId: gid, createdBy: owner.uid });
+	await db.doc(`inviteCodes/${SEED_CODE}`).set({ groupId: gid, createdBy: owner.uid });
 	await db.doc(`groups/${gid}/items/fries`).set({ name: 'Fries', count: 10 });
 	await db.doc(`groups/${gid}/transactions/t1`).set({ itemId: 'fries', user: 'owner' });
 	await db.doc(`groups/${gid}/stockOperations/op1`).set({ uid: owner.uid, itemId: 'fries' });
@@ -207,7 +216,7 @@ test('members cannot escalate their role or rewrite memberships', async () => {
 	await denied(
 		setDoc(doc(outsider.db, 'groups', gid, 'members', sessions.owner.uid), {
 			role: 'member',
-			inviteCode: 'SEED22'
+			inviteCode: SEED_CODE
 		})
 	);
 	const row = (await admin.db.doc(`groups/${gid}/members/${uid}`).get()).data();
@@ -261,7 +270,7 @@ test.describe('invite codes', () => {
 		// Same order as createGroup() in src/lib/groups.js.
 		const { db, uid } = sessions.owner;
 		group = `invite-${randomUUID()}`;
-		code = `C${randomUUID().slice(0, 7).toUpperCase()}`;
+		code = newCode();
 		await setDoc(doc(db, 'groups', group), { name: 'Invite', ownerId: uid });
 		await setDoc(doc(db, 'groups', group, 'members', uid), { role: 'owner' });
 		await setDoc(doc(db, 'inviteCodes', code), { groupId: group, createdBy: uid });
@@ -282,22 +291,40 @@ test.describe('invite codes', () => {
 	test("creating a code for someone else's group is denied", async () => {
 		const { db, uid } = sessions.outsider;
 		await denied(
-			setDoc(doc(db, 'inviteCodes', `F${randomUUID().slice(0, 7)}`), {
+			setDoc(doc(db, 'inviteCodes', newCode()), {
 				groupId: group,
 				createdBy: uid
 			})
 		);
 		await denied(
-			setDoc(doc(db, 'inviteCodes', `F${randomUUID().slice(0, 7)}`), {
+			setDoc(doc(db, 'inviteCodes', newCode()), {
 				groupId: group,
 				createdBy: sessions.owner.uid
 			})
 		);
 		// A code for a group that does not exist yet is refused too.
 		await denied(
-			setDoc(doc(db, 'inviteCodes', `F${randomUUID().slice(0, 7)}`), {
+			setDoc(doc(db, 'inviteCodes', newCode()), {
 				groupId: `ghost-${randomUUID()}`,
 				createdBy: uid
+			})
+		);
+	});
+
+	test('short codes from earlier versions cannot be created or used to join', async () => {
+		const { db, uid } = sessions.owner;
+		await denied(setDoc(doc(db, 'inviteCodes', 'K7P2QX'), { groupId: group, createdBy: uid }));
+
+		// A group still naming a short code admits nobody with it.
+		const stale = `stale-${randomUUID()}`;
+		const short = randomUUID().slice(0, 6).toUpperCase();
+		await admin.db.doc(`groups/${stale}`).set({ name: 'Old', ownerId: uid, inviteCode: short });
+		await admin.db.doc(`inviteCodes/${short}`).set({ groupId: stale, createdBy: uid });
+		const outsider = sessions.outsider;
+		await denied(
+			setDoc(doc(outsider.db, 'groups', stale, 'members', outsider.uid), {
+				role: 'member',
+				inviteCode: short
 			})
 		);
 	});
@@ -314,7 +341,7 @@ test.describe('invite codes', () => {
 			setDoc(doc(db, 'groups', group, 'members', uid), { role: 'member', inviteCode: 'NOPE99' })
 		);
 		await denied(
-			setDoc(doc(db, 'groups', group, 'members', uid), { role: 'member', inviteCode: 'SEED22' })
+			setDoc(doc(db, 'groups', group, 'members', uid), { role: 'member', inviteCode: SEED_CODE })
 		);
 		await denied(
 			setDoc(doc(db, 'groups', group, 'members', uid), { role: 'owner', inviteCode: code })

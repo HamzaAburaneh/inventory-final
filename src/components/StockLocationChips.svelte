@@ -7,7 +7,9 @@
 	import AnimatedCount from './AnimatedCount.svelte';
 	import { emptyStockLocation, inspectItemStock, locationLabel } from '../lib/stockLocations.js';
 	import { getStorageTypeIcon } from '../lib/tableUtils.js';
-	let { item } = $props();
+	// `variant="tag"` is the quieter Manage Items look: square-ish tags, and the
+	// per-location count only when more than one location is listed.
+	let { item, variant = 'chip' } = $props();
 	// Chips appear with the app's soft rise as a location fills and fade as it
 	// empties; survivors slide into the freed space instead of jumping.
 	const ms = (base) => (prefersReducedMotion.current ? 0 : base);
@@ -17,9 +19,11 @@
 	);
 	// An empty item keeps its starting location visible (and filterable) at 0.
 	const emptyLocation = $derived(emptyStockLocation(item));
+	const isTag = $derived(variant === 'tag');
+	const showCounts = $derived(!isTag || occupied.length > 1);
 </script>
 
-<div class="stock-chips">
+<div class={['stock-chips', { tags: isTag }]}>
 	{#if stock.error}
 		<span class="stock-error" title={stock.error}>
 			<i class="ti ti-alert-triangle" aria-hidden="true"></i>
@@ -34,7 +38,7 @@
 		>
 			<Icon name={getStorageTypeIcon(emptyLocation)} size={13} class="chip-icon" />
 			{locationLabel(emptyLocation)}
-			<strong>0</strong>
+			{#if !isTag}<strong>0</strong>{/if}
 		</span>
 	{:else}
 		{#each occupied as location (location)}
@@ -47,7 +51,9 @@
 			>
 				<Icon name={getStorageTypeIcon(location)} size={13} class="chip-icon" />
 				{locationLabel(location)}
-				<strong><AnimatedCount value={stock.stockByStorage[location]} /></strong>
+				{#if showCounts}
+					<strong><AnimatedCount value={stock.stockByStorage[location]} /></strong>
+				{/if}
 			</span>
 		{/each}
 	{/if}
@@ -101,6 +107,35 @@
 	.stock-chip.empty strong {
 		opacity: 0.7;
 	}
+
+	/* Tag variant: soft tint of the location colour, no border. */
+	.tags {
+		gap: 0.375rem;
+	}
+	.tags .stock-chip {
+		gap: 6px;
+		height: 26px;
+		padding: 0 9px 0 7px;
+		border: none;
+		border-radius: 7px;
+		background: color-mix(in srgb, var(--chip-accent) var(--tint-pct), var(--container-bg));
+		font-size: 12.5px;
+		font-weight: 500;
+		line-height: 1;
+	}
+	.tags strong {
+		font-weight: 600;
+		color: color-mix(in srgb, var(--chip-accent) var(--shade-pct), var(--shade-base));
+	}
+	.tags .stock-chip.empty {
+		background: transparent;
+		color: var(--calm-muted);
+	}
+	.tags .stock-chip.empty :global(.chip-icon) {
+		color: var(--calm-faint);
+		opacity: 1;
+	}
+
 	.stock-error {
 		display: inline-flex;
 		align-items: center;

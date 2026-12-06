@@ -3,10 +3,10 @@
 		formatCost,
 		formatTotalValue,
 		formatBooths,
-		getBoothStyle,
+		boothTagColor,
 		isLowStock
 	} from '../lib/tableUtils.js';
-	import Icon from './Icon.svelte';
+	import LowStockIcon from './LowStockIcon.svelte';
 	import StockLocationChips from './StockLocationChips.svelte';
 
 	let {
@@ -21,7 +21,10 @@
 	} = $props();
 
 	const low = $derived(isLowStock(item));
-	const totalIsZero = $derived((parseFloat(item.count) || 0) * (parseFloat(item.cost) || 0) === 0);
+	const countValue = $derived(parseFloat(item.count) || 0);
+	const lowValue = $derived(parseFloat(item.lowCount) || 0);
+	const totalIsZero = $derived(countValue * (parseFloat(item.cost) || 0) === 0);
+	const lowLabel = $derived(`Low stock: ${countValue} left (alert at ${lowValue})`);
 
 	function handleEdit(field, currentValue) {
 		onEdit(item.id, field, currentValue);
@@ -36,7 +39,7 @@
 	<td class="name-col" data-label="Name">
 		<div class="cell-content">
 			<button
-				class="cell-value-btn"
+				class="cell-value-btn name-btn"
 				data-tooltip="Edit Name"
 				aria-label="Edit Name"
 				onclick={(e) => {
@@ -47,107 +50,83 @@
 				onmouseenter={onTooltipShow}
 				onmouseleave={onTooltipHide}
 			>
-				<span>{value}</span>
+				<span class="name-text">{value}</span>
 			</button>
 			{#if low}
-				<!-- The pill carried a data-tooltip with nothing wired to it, so the
-				     only thing that ever showed was the unthemed native `title`. -->
-				<span
-					class="low-pill"
-					role="note"
-					data-tooltip="At or below low-stock level"
-					onmouseenter={onTooltipShow}
-					onmouseleave={onTooltipHide}
-				>
-					<Icon name="alert" size={11} />
-					Low
-				</span>
+				<!-- A button so keyboard users can reach the explanation; it does nothing
+				     on click. The tooltip sits to the right so the scroller can't clip it. -->
+				<button type="button" class="low-flag" aria-label={lowLabel}>
+					<LowStockIcon size={18} />
+					<span class="low-tip" aria-hidden="true">{lowLabel}</span>
+				</button>
 			{/if}
 		</div>
 	</td>
 {:else if type === 'count'}
-	<td class="count-col" data-label="Count">
-		<div class="cell-content">
-			<span class="cell-text" class:is-zero={(parseFloat(value) || 0) === 0}>{value}</span>
-		</div>
+	<td class="count-col num" data-label="Count">
+		<span class={['count-text', { 'is-zero': countValue === 0, 'is-low': low }]}>{value}</span>
 	</td>
 {:else if type === 'lowCount'}
-	<td class="lowcount-col" data-label="Low Count">
-		<div class="cell-content">
-			<button
-				class="cell-value-btn"
-				data-tooltip="Edit Low Count"
-				aria-label="Edit Low Count"
-				onclick={(e) => {
-					e.preventDefault();
-					e.stopPropagation();
-					handleEdit('lowCount', value);
-				}}
-				onmouseenter={onTooltipShow}
-				onmouseleave={onTooltipHide}
-			>
-				<span class:is-zero={!value || (parseFloat(value) || 0) === 0}>
-					{value != null ? value : ''}
-				</span>
-			</button>
-		</div>
+	<td class="lowcount-col num" data-label="Low alert">
+		<button
+			class="cell-value-btn"
+			data-tooltip="Edit Low Count"
+			aria-label="Edit Low Count"
+			onclick={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				handleEdit('lowCount', value);
+			}}
+			onmouseenter={onTooltipShow}
+			onmouseleave={onTooltipHide}
+		>
+			<span>{lowValue === 0 ? '' : value}</span>
+		</button>
 	</td>
 {:else if type === 'cost'}
-	<td class="cost-col" data-label="Cost">
-		<div class="cell-content">
-			<button
-				class="cell-value-btn"
-				data-tooltip="Edit Cost"
-				aria-label="Edit Cost"
-				onclick={(e) => {
-					e.preventDefault();
-					e.stopPropagation();
-					handleEdit('cost', value);
-				}}
-				onmouseenter={onTooltipShow}
-				onmouseleave={onTooltipHide}
-			>
-				<span class:is-zero={!value || (parseFloat(value) || 0) === 0}>{formatCost(value)}</span>
-			</button>
-		</div>
+	<td class="cost-col num" data-label="Unit cost">
+		<button
+			class="cell-value-btn muted"
+			data-tooltip="Edit Cost"
+			aria-label="Edit Cost"
+			onclick={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				handleEdit('cost', value);
+			}}
+			onmouseenter={onTooltipShow}
+			onmouseleave={onTooltipHide}
+		>
+			<span>{formatCost(value)}</span>
+		</button>
 	</td>
 {:else if type === 'totalValue'}
-	<td class="totalvalue-col" data-label="Total Value">
-		<div class="cell-content">
-			<span class="cell-text" class:is-zero={totalIsZero}
-				>{formatTotalValue(item.count, item.cost)}</span
-			>
-		</div>
+	<td class="totalvalue-col num" data-label="Value">
+		<span class="value-text">{totalIsZero ? '' : formatTotalValue(item.count, item.cost)}</span>
 	</td>
 {:else if type === 'stockByStorage'}
-	<td class="storage-col" data-label="Stock Locations"><StockLocationChips {item} /></td>
+	<td class="storage-col" data-label="Location"><StockLocationChips {item} variant="tag" /></td>
 {:else if type === 'booths'}
 	<td class="booths-col" data-label="Booths">
-		<div class="cell-content">
-			<div class="booths-container">
-				{#each value || [] as boothId (boothId)}
-					{@const style = getBoothStyle(boothId, boothsById)}
-					<button
-						class="booth-tag-btn"
-						data-tooltip="Edit Booths"
-						aria-label="Edit Booths"
-						onclick={(e) => {
-							e.preventDefault();
-							e.stopPropagation();
-							handleEdit('booths', value);
-						}}
-						onmouseenter={onTooltipShow}
-						onmouseleave={onTooltipHide}
-					>
-						<span
-							class="booth-tag"
-							style="background-color: {style.backgroundColor}; color: {style.color};"
-						>
-							{formatBooths([boothId], boothsById)[0]}
-						</span>
-					</button>
-				{/each}
-			</div>
+		<div class="booths-container">
+			{#each value || [] as boothId (boothId)}
+				<button
+					class="booth-tag-btn"
+					data-tooltip="Edit Booths"
+					aria-label="Edit Booths"
+					onclick={(e) => {
+						e.preventDefault();
+						e.stopPropagation();
+						handleEdit('booths', value);
+					}}
+					onmouseenter={onTooltipShow}
+					onmouseleave={onTooltipHide}
+				>
+					<span class="booth-tag" style:--booth-color={boothTagColor(boothId, boothsById)}>
+						{formatBooths([boothId], boothsById)[0]}
+					</span>
+				</button>
+			{/each}
 		</div>
 	</td>
 {:else if type === 'action'}
@@ -181,109 +160,52 @@
 
 <style>
 	td {
-		padding: 0.3rem 0.5rem;
+		padding: 12px 16px;
 		text-align: left;
-		border-bottom: 0.063rem solid var(--table-border-color);
+		vertical-align: middle;
+		border-bottom: 1px solid var(--calm-row-line);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 0.85rem;
+		font-size: 14px;
+		color: var(--text-color);
 	}
 
-	.count-col,
-	.lowcount-col,
-	.cost-col,
-	.totalvalue-col {
-		overflow: visible !important;
-		text-overflow: unset !important;
-		white-space: nowrap !important;
-		min-width: max-content !important;
+	/* Numbers: right-aligned, tabular figures. */
+	.num {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
 	}
 
-	.count-col .cell-text,
-	.lowcount-col .cell-content span,
-	.cost-col .cell-content span,
-	.totalvalue-col .cell-text {
-		overflow: visible !important;
-		text-overflow: unset !important;
-		white-space: nowrap !important;
-		flex-shrink: 0 !important;
+	.count-text {
+		font-weight: 600;
+		color: var(--text-color);
 	}
 
-	.totalvalue-col .cell-text {
-		font-weight: 700;
-		color: var(--value-color);
-	}
-
-	/* De-emphasize empty / zero values so real numbers stand out. */
-	.is-zero {
-		color: var(--text-color-dimmed);
-		opacity: 0.55;
+	.count-text.is-zero {
 		font-weight: 400;
+		color: var(--calm-faint);
 	}
 
-	.totalvalue-col .cell-text.is-zero {
-		font-weight: 400;
-		color: var(--text-color-dimmed);
+	.count-text.is-low {
+		color: var(--low-text);
 	}
 
-	/* Low-stock pill shown beside the count. */
-	.low-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.2rem;
-		flex-shrink: 0;
-		padding: 0.08rem 0.4rem;
-		border-radius: 9999px;
-		font-size: 0.62rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		line-height: 1.4;
-		color: #ef4444;
-		background: color-mix(in srgb, #ef4444 14%, transparent);
+	.value-text {
+		font-weight: 600;
+		color: var(--text-color);
 	}
 
-	:global([data-theme='dark']) .low-pill {
-		color: #f87171;
-		background: color-mix(in srgb, #f87171 14%, transparent);
-	}
-
-	.booths-col {
-		white-space: normal !important;
+	/* The name cell lets the low-stock tooltip spill past it. */
+	.name-col {
 		overflow: visible;
-		text-overflow: unset;
-		vertical-align: top;
-		min-width: 0;
-	}
-
-	.booths-col .cell-content {
-		white-space: normal;
-		overflow: visible;
-		min-width: 0;
-		width: 100%;
 	}
 
 	.cell-content {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		flex-grow: 1;
+		gap: 8px;
 		min-width: 0;
-	}
-
-	.cell-content span {
-		flex-grow: 1;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-width: 0;
-	}
-
-	.booths-col .cell-content {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
 	}
 
 	/* Cell value button — clickable cell text for inline edit */
@@ -299,27 +221,51 @@
 		cursor: pointer;
 		color: inherit;
 		font: inherit;
-		font-size: inherit;
 		line-height: inherit;
-		min-height: 0;
+		min-height: 1.5rem;
+		min-width: 0;
+		max-width: calc(100% + 0.5rem);
+		overflow: hidden;
+		white-space: nowrap;
 		transition:
 			background-color 0.15s ease-out,
 			transform 0.12s ease-out;
-		flex-shrink: 1;
+	}
+
+	.num .cell-value-btn {
+		justify-content: flex-end;
+		width: calc(100% + 0.5rem);
+		text-align: right;
+	}
+
+	.cell-value-btn.muted {
+		color: var(--calm-muted);
+	}
+
+	.cell-value-btn > span {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		width: 100%;
+	}
+
+	.name-btn {
+		flex: 0 1 auto;
+		font-weight: 500;
 		text-align: left;
 	}
 
 	.cell-value-btn:hover {
-		background-color: var(--hover-bg-color);
+		background-color: var(--calm-soft);
 	}
 
 	.cell-value-btn:active {
 		transform: scale(0.97);
+	}
+
+	.cell-value-btn:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 1px;
 	}
 
 	.cell-value-btn::after {
@@ -330,70 +276,138 @@
 		opacity: 0;
 		transition: opacity 0.15s ease-out;
 		flex-shrink: 0;
-		color: var(--icon-color);
+		color: var(--calm-faint);
+	}
+
+	/* Numbers keep their right edge: the pencil goes on the left of them. */
+	.num .cell-value-btn::after {
+		order: -1;
 	}
 
 	:global(.table-row:hover) .cell-value-btn::after {
-		opacity: 0.5;
+		opacity: 1;
 	}
 
 	:global(.table-row:hover) .cell-value-btn:hover::after {
-		opacity: 1;
 		color: var(--add-item-color);
 	}
 
-	/* Booth tags — clickable pills */
+	/* Low-stock flag + its tooltip (to the right, vertically centred). */
+	.low-flag {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		margin: 0;
+		padding: 0;
+		min-height: 0;
+		border: none;
+		border-radius: 4px;
+		background: none;
+		cursor: help;
+	}
+
+	.low-flag:focus {
+		outline: none;
+	}
+
+	.low-flag:focus-visible {
+		outline: 2px solid var(--low-solid);
+		outline-offset: 2px;
+	}
+
+	.low-tip {
+		position: absolute;
+		left: calc(100% + 8px);
+		top: 50%;
+		z-index: 5;
+		transform: translateY(-50%);
+		padding: 5px 9px;
+		border-radius: 7px;
+		background: var(--tooltip-bg);
+		color: var(--tooltip-text);
+		box-shadow: 0 4px 12px var(--tooltip-shadow);
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1.3;
+		white-space: nowrap;
+		pointer-events: none;
+		opacity: 0;
+		visibility: hidden;
+		transition:
+			opacity 150ms ease-out,
+			visibility 0s linear 150ms;
+	}
+
+	.low-flag:hover .low-tip,
+	.low-flag:focus-visible .low-tip {
+		opacity: 1;
+		visibility: visible;
+		transition:
+			opacity 150ms ease-out,
+			visibility 0s;
+	}
+
+	/* Booth pills — soft tint of the booth colour, shaded text. */
+	.booths-col {
+		white-space: normal;
+	}
+
 	.booths-container {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem;
-		align-items: baseline;
-		flex: 1;
+		gap: 4px;
+		align-items: center;
 		min-width: 0;
 	}
 
 	.booth-tag-btn {
-		background: none;
-		border: none;
-		padding: 0;
+		display: inline-flex;
 		margin: 0;
-		cursor: pointer;
+		padding: 0;
 		min-height: 0;
-		display: inline-block;
-		transition: transform 0.12s ease-out;
+		border: none;
+		border-radius: 999px;
+		background: none;
+		cursor: pointer;
 	}
 
-	.booth-tag-btn:hover {
-		transform: scale(1.08);
-	}
-
-	.booth-tag-btn:active {
-		transform: scale(0.95);
+	.booth-tag-btn:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 1px;
 	}
 
 	.booth-tag {
-		padding: 0.15rem 0.45rem;
-		border-radius: 9999px;
-		font-size: 0.7rem;
-		font-weight: 600;
+		display: inline-flex;
+		align-items: center;
+		height: 22px;
+		padding: 0 8px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--booth-color) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--booth-color) var(--shade-pct), var(--shade-base));
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1;
 		white-space: nowrap;
-		display: inline-block;
-		box-shadow: 0 0.063rem 0.125rem rgba(0, 0, 0, 0.1);
-		border: 0.063rem solid rgba(0, 0, 0, 0.1);
-		text-align: center;
-		line-height: 1.2;
-		width: fit-content;
-		flex-shrink: 0;
-		flex-grow: 0;
-		flex-basis: auto;
-		transition: filter 0.15s ease-out;
+		transition: background-color 0.15s ease-out;
 	}
 
 	.booth-tag-btn:hover .booth-tag {
-		filter: brightness(1.15);
+		background: color-mix(
+			in srgb,
+			var(--booth-color) calc(var(--tint-pct) + 8%),
+			var(--container-bg)
+		);
 	}
 
 	/* Delete button */
+	.action-col {
+		padding-left: 4px;
+		padding-right: 12px;
+		text-align: center;
+	}
+
 	.delete-button {
 		display: inline-flex;
 		align-items: center;
@@ -405,56 +419,40 @@
 		transition:
 			opacity 0.15s ease-out,
 			transform 0.12s ease-out,
-			color 0.15s ease-out;
-		flex-shrink: 0;
+			color 0.15s ease-out,
+			background-color 0.15s ease-out;
 		padding: 0.3rem;
 		border-radius: 6px;
-		background-color: transparent;
-		color: #ef4444;
+		color: var(--low-text);
 		min-height: 0;
 	}
 
-	:global([data-theme='dark']) .delete-button {
-		color: #f87171;
-	}
-
 	.delete-button svg {
-		width: 1.05rem;
-		height: 1.05rem;
+		width: 1rem;
+		height: 1rem;
 	}
 
-	:global(.table-row:hover) .delete-button {
+	:global(.table-row:hover) .delete-button,
+	.delete-button:focus-visible {
 		opacity: 1;
 	}
 
 	.delete-button:hover {
-		color: #ff0000;
-		background-color: color-mix(in srgb, #ef4444 15%, transparent);
-		transform: scale(1.12);
+		background-color: color-mix(in srgb, var(--low-solid) var(--tint-pct), transparent);
 	}
 
-	:global([data-theme='dark']) .delete-button:hover {
-		color: #ff6b6b;
-		background-color: color-mix(in srgb, #f87171 15%, transparent);
+	.delete-button:focus-visible {
+		outline: 2px solid var(--low-solid);
+		outline-offset: 1px;
 	}
 
 	.delete-button:active {
-		transform: scale(0.94);
+		transform: scale(0.97);
 	}
 
-	.action-col {
-		position: static;
-		background-color: transparent;
-		overflow: hidden;
-		text-align: center;
-	}
-
-	/* Disable the tactile press/hover scaling for reduced-motion users. */
+	/* Disable the tactile press for reduced-motion users. */
 	@media (prefers-reduced-motion: reduce) {
 		.cell-value-btn:active,
-		.booth-tag-btn:hover,
-		.booth-tag-btn:active,
-		.delete-button:hover,
 		.delete-button:active {
 			transform: none;
 		}

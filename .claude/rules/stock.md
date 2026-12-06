@@ -22,6 +22,8 @@ starting location and cold/dry family. Legacy rows normalize on read and persist
 on their next valid mutation. Cold items support Freezer and Refrigerator; dry items
 support Dry Storage only. Creation accepts opening balances per allowed location.
 An item with no stock anywhere displays and filters under its starting location.
+Under a location filter sorted by Name (the default), Manage Items lists items with stock in
+that location first; any other column sort wins outright (`sortForDisplay` in `items.js`).
 Duplicate cleanup is implemented as reviewed maintenance tooling with no merge UI.
 Seven cold freezer/fridge pairs were merged live on 2026-09-22, and 54 of their 2026
 freezer/fridge moves were confirmed as historical transfers. Split moves and unpaired

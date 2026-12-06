@@ -35,6 +35,9 @@
 	const isDark = $derived(currentTheme === 'dark');
 </script>
 
+<!-- One icon button, as in the calm redesign: a moon in light mode (switch to
+     dark), a sun in dark mode. Both icons are rendered and [data-theme] picks the
+     visible one, so the right icon shows from the first paint (see below). -->
 <button
 	onclick={toggleTheme}
 	class="theme-toggle"
@@ -43,16 +46,28 @@
 	aria-checked={isDark}
 	onpointerdown={focusWithoutScroll}
 >
-	<!-- Sun icon -->
 	<svg
-		class="toggle-icon sun-icon"
-		xmlns="http://www.w3.org/2000/svg"
-		width="13"
-		height="13"
+		class="toggle-icon moon-icon"
+		width="18"
+		height="18"
 		viewBox="0 0 24 24"
 		fill="none"
 		stroke="currentColor"
-		stroke-width="2.25"
+		stroke-width="2"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		aria-hidden="true"
+	>
+		<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+	</svg>
+	<svg
+		class="toggle-icon sun-icon"
+		width="18"
+		height="18"
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="2"
 		stroke-linecap="round"
 		stroke-linejoin="round"
 		aria-hidden="true"
@@ -67,125 +82,75 @@
 		<line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
 		<line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
 	</svg>
-
-	<!-- Track + thumb -->
-	<div class="track">
-		<div class="thumb"></div>
-	</div>
-
-	<!-- Moon icon -->
-	<svg
-		class="toggle-icon moon-icon"
-		xmlns="http://www.w3.org/2000/svg"
-		width="13"
-		height="13"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		stroke-width="2.25"
-		stroke-linecap="round"
-		stroke-linejoin="round"
-		aria-hidden="true"
-	>
-		<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-	</svg>
 </button>
 
 <style>
 	.theme-toggle {
-		display: flex;
+		position: relative;
+		display: inline-flex;
 		align-items: center;
-		gap: 0.375rem;
-		min-height: 48px;
-		background: none;
-		border: none;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		min-height: 44px;
 		padding: 0;
+		border: none;
+		border-radius: 10px;
+		background: transparent;
+		color: var(--calm-muted);
 		cursor: pointer;
+		transition:
+			background-color 0.15s ease-out,
+			color 0.15s ease-out;
+	}
+
+	.theme-toggle:hover {
+		background: var(--calm-soft);
+		color: var(--text-color);
+	}
+
+	.theme-toggle:focus {
 		outline: none;
 	}
 
-	.theme-toggle:focus-visible .track {
-		box-shadow: 0 0 0 2px var(--tech-accent);
+	.theme-toggle:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 2px;
 	}
 
-	/* ── Icons ─────────────────────────────────── */
+	/* Icons stack in the same spot and cross-fade with a slight turn. */
 	.toggle-icon {
-		color: var(--nav-text-color);
-		opacity: 0.3;
+		position: absolute;
 		transition:
-			opacity 0.25s ease,
-			color 0.25s ease;
-		flex-shrink: 0;
+			opacity 0.2s ease-out,
+			transform 0.2s ease-out;
 	}
 
 	/*
-	 * The lit/dim state is driven by the [data-theme] attribute on <html> — which
+	 * Which icon shows is driven by the [data-theme] attribute on <html> — which
 	 * the inline script in app.html sets before first paint — NOT by the JS theme
 	 * store. Binding to the store would render the light state during SSR and the
 	 * first client frame (the store can't read localStorage on the server), then
-	 * flip to dark after hydration: a split-second toggle flash. Sourcing it from
-	 * [data-theme] keeps the toggle correct from the very first paint.
+	 * flip to dark after hydration: a split-second icon flash.
 	 */
 	.sun-icon {
-		opacity: 0.75;
-		color: var(--tech-accent);
+		opacity: 0;
+		transform: rotate(-30deg);
 	}
 
 	:global([data-theme='dark']) .sun-icon {
-		opacity: 0.3;
-		color: var(--nav-text-color);
+		opacity: 1;
+		transform: none;
 	}
 
 	:global([data-theme='dark']) .moon-icon {
-		opacity: 0.75;
-		color: var(--tech-accent);
-	}
-
-	/* ── Track ─────────────────────────────────── */
-	.track {
-		position: relative;
-		width: 36px;
-		height: 20px;
-		border-radius: 999px;
-		background: var(--theme-toggle-track-bg);
-		border: 1px solid var(--nav-border-color);
-		transition:
-			background 0.25s ease,
-			border-color 0.25s ease;
-		flex-shrink: 0;
-	}
-
-	:global([data-theme='dark']) .track {
-		background: var(--theme-toggle-track-bg-active);
-		border-color: var(--theme-toggle-track-border-active);
-	}
-
-	.theme-toggle:hover .track {
-		border-color: var(--theme-toggle-track-border-hover);
-	}
-
-	/* ── Thumb ─────────────────────────────────── */
-	.thumb {
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 14px;
-		height: 14px;
-		border-radius: 50%;
-		background: var(--nav-text-color);
-		transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-		box-shadow: var(--theme-toggle-thumb-shadow);
-	}
-
-	:global([data-theme='dark']) .thumb {
-		transform: translateX(16px);
-		background: var(--tech-accent);
+		opacity: 0;
+		transform: rotate(30deg);
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.toggle-icon,
-		.track,
-		.thumb {
+		.theme-toggle,
+		.toggle-icon {
 			transition: none;
 		}
 	}
