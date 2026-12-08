@@ -9,6 +9,7 @@
 	import { reveal } from '../lib/resizeMotion.js';
 	import { inspectItemStock, locationLabel } from '../lib/stockLocations.js';
 	import { getStorageTypeIcon } from '../lib/tableUtils.js';
+	import { tooltip } from '../lib/tooltip.svelte.js';
 
 	// Two cells of an Adjust Stock row: the location lines (desktop columns 2-4,
 	// through subgrid) and the actions (column 5). `shown` marks locations changed
@@ -245,7 +246,7 @@
 			class="reset-btn"
 			disabled={busy}
 			aria-label="Reset {item.name} to 0"
-			title="Reset {item.name} to 0"
+			{@attach tooltip('Reset to 0')}
 			onclick={() => onreset(item)}
 		>
 			<svg

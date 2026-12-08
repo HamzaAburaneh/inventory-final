@@ -6,6 +6,7 @@
 	import { fetchStockPredictions } from '../lib/predictionsClient.js';
 	import SearchBar from './SearchBar.svelte';
 	import { onMount } from 'svelte';
+	import { tooltip } from '../lib/tooltip.svelte.js';
 
 	let predictions = $state.raw({});
 	let loading = $state(true);
@@ -306,7 +307,7 @@
 							>
 							<span
 								class="conf-badge {CONFIDENCE_META[item.confidence.level].cls}"
-								title={item.confidence.basis}
+								{@attach tooltip(item.confidence.basis)}
 							>
 								{CONFIDENCE_META[item.confidence.level].label}
 							</span>

@@ -143,14 +143,15 @@
 	--nav-hover-bg: rgba(0, 0, 0, 0.06);
 	--nav-drop-down-text-hover-color: #00aaff;
 
-	/* Tooltips read as a raised surface above the page in both themes: a dark
-	   plate on the light page, a *lighter* plate on the dark one. Hardcoding one
-	   colour for both left the dark theme with a tooltip the same value as the
-	   cards under it. */
-	--tooltip-bg: #2b2f33;
-	--tooltip-text: #ffffff;
-	--tooltip-border: #2b2f33;
+	/* Tooltips use the calm "paper" look: the card surface, a hairline border and
+	   a soft shadow. Dark mode raises them a step above the dark cards.
+	   --tooltip-shadow is a bare colour other components also use for shadows;
+	   --tooltip-elevation is the tooltip's own full shadow. */
+	--tooltip-bg: #ffffff;
+	--tooltip-text: #1a1a1a;
+	--tooltip-border: #e2e4e8;
 	--tooltip-shadow: rgba(0, 0, 0, 0.22);
+	--tooltip-elevation: 0 6px 20px rgba(16, 24, 40, 0.09), 0 1px 2px rgba(16, 24, 40, 0.06);
 	--modal-backdrop: rgba(0, 0, 0, 0.5);
 
 	/* === Tech/industrial design tokens (homepage revamp) === */
@@ -334,10 +335,11 @@
 	--nav-drop-down-text-hover-color: #ffd000;
 	--text-color-dimmed: #727272;
 
-	--tooltip-bg: #3d3d3d;
-	--tooltip-text: #f2f2f2;
-	--tooltip-border: #565656;
+	--tooltip-bg: #1f1f23;
+	--tooltip-text: #ffffff;
+	--tooltip-border: #3b3b43;
 	--tooltip-shadow: rgba(0, 0, 0, 0.55);
+	--tooltip-elevation: 0 8px 24px rgba(0, 0, 0, 0.55);
 	--modal-backdrop: rgba(0, 0, 0, 0.65);
 
 	/* === Tech/industrial design tokens (homepage revamp) === */

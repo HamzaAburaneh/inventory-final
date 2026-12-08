@@ -34,7 +34,13 @@ opens it upward when there's no room below. A `<dialog>` closes on its backdrop 
 `closeOnBackdrop` (`src/lib/dialogBackdrop.js`), which ignores a drag that starts in the
 card (selecting a box's text). Number and money boxes attach `numericInput`
 (`src/lib/numericInput.js`), which refuses letters and stray symbols as they're typed.
-A highlight marking the current item among siblings (the navbar's accent pill, the
+Tooltips use the `tooltip` attachment (`src/lib/tooltip.svelte.js`), never a native
+`title`: it drives the one `<Tooltip>` in the root layout, a top-layer popover in the calm
+"paper" look (`--tooltip-*` tokens) that shows on mouse hover and keyboard focus, skips
+hover on touch screens (`{ tap: true }` shows it on a tap), and hides on scroll or Escape.
+It centres on the element's text, not its full box; `{ overflowOnly: true }` shows a
+tooltip that repeats cut-off text only when the text is actually cut off.
+The Items low-stock flag keeps its own CSS tip in the same look. A highlight marking the current item among siblings (the navbar's accent pill, the
 mobile menu's current tile) glides between them with `slidingIndicator`
 (`src/lib/slidingIndicator.js`); the item keeps its own highlight until it lands.
 

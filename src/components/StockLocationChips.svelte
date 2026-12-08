@@ -7,6 +7,7 @@
 	import AnimatedCount from './AnimatedCount.svelte';
 	import { emptyStockLocation, inspectItemStock, locationLabel } from '../lib/stockLocations.js';
 	import { getStorageTypeIcon } from '../lib/tableUtils.js';
+	import { tooltip } from '../lib/tooltip.svelte.js';
 	// `variant="tag"` is the quieter Manage Items look: square-ish tags, and the
 	// per-location count only when more than one location is listed. `small`
 	// shrinks the tags for the phone's compact item rows.
@@ -26,7 +27,7 @@
 
 <div class={['stock-chips', { tags: isTag, small }]}>
 	{#if stock.error}
-		<span class="stock-error" title={stock.error}>
+		<span class="stock-error" {@attach tooltip(stock.error)}>
 			<i class="ti ti-alert-triangle" aria-hidden="true"></i>
 			Check stock
 		</span>
@@ -34,7 +35,7 @@
 		<span
 			class="stock-chip empty"
 			data-location={emptyLocation}
-			title="No stock in any location"
+			{@attach tooltip('No stock in any location')}
 			in:fade={{ duration: ms(200), delay: ms(120) }}
 		>
 			<Icon name={getStorageTypeIcon(emptyLocation)} size={13} class="chip-icon" />

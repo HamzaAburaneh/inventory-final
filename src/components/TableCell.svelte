@@ -2,23 +2,17 @@
 	import { formatCost, formatTotalValue, formatBooths, isLowStock } from '../lib/tableUtils.js';
 	import LowStockIcon from './LowStockIcon.svelte';
 	import StockLocationChips from './StockLocationChips.svelte';
+	import { tooltip } from '../lib/tooltip.svelte.js';
 
-	let {
-		type,
-		value,
-		item,
-		boothsById = {},
-		onEdit,
-		onDelete,
-		onTooltipShow,
-		onTooltipHide
-	} = $props();
+	let { type, value, item, boothsById = {}, onEdit, onDelete } = $props();
 
 	const low = $derived(isLowStock(item));
 	const countValue = $derived(parseFloat(item.count) || 0);
 	const lowValue = $derived(parseFloat(item.lowCount) || 0);
 	const totalIsZero = $derived(countValue * (parseFloat(item.cost) || 0) === 0);
 	const lowLabel = $derived(`Low stock: ${countValue} left (alert at ${lowValue})`);
+	// The flag already says "low", so the visible tip only gives the numbers.
+	const lowTip = $derived(`${countValue} left · alert at ${lowValue}`);
 
 	function handleEdit(field, currentValue) {
 		onEdit(item.id, field, currentValue);
@@ -34,15 +28,13 @@
 		<div class="cell-content">
 			<button
 				class="cell-value-btn name-btn"
-				data-tooltip="Edit Name"
-				aria-label="Edit Name"
+				aria-label="Edit name"
+				{@attach tooltip('Edit name')}
 				onclick={(e) => {
 					e.preventDefault();
 					e.stopPropagation();
 					handleEdit('name', value);
 				}}
-				onmouseenter={onTooltipShow}
-				onmouseleave={onTooltipHide}
 			>
 				<span class="name-text">{value}</span>
 			</button>
@@ -51,7 +43,7 @@
 				     on click. The tooltip sits to the right so the scroller can't clip it. -->
 				<button type="button" class="low-flag" aria-label={lowLabel}>
 					<LowStockIcon size={18} />
-					<span class="low-tip" aria-hidden="true">{lowLabel}</span>
+					<span class="low-tip" aria-hidden="true">{lowTip}</span>
 				</button>
 			{/if}
 		</div>
@@ -64,15 +56,13 @@
 	<td class="lowcount-col num" data-label="Low alert">
 		<button
 			class="cell-value-btn"
-			data-tooltip="Edit Low Count"
-			aria-label="Edit Low Count"
+			aria-label="Edit low count"
+			{@attach tooltip('Edit low count')}
 			onclick={(e) => {
 				e.preventDefault();
 				e.stopPropagation();
 				handleEdit('lowCount', value);
 			}}
-			onmouseenter={onTooltipShow}
-			onmouseleave={onTooltipHide}
 		>
 			<span>{lowValue === 0 ? '' : value}</span>
 		</button>
@@ -81,15 +71,13 @@
 	<td class="cost-col num" data-label="Unit cost">
 		<button
 			class="cell-value-btn muted"
-			data-tooltip="Edit Cost"
-			aria-label="Edit Cost"
+			aria-label="Edit cost"
+			{@attach tooltip('Edit cost')}
 			onclick={(e) => {
 				e.preventDefault();
 				e.stopPropagation();
 				handleEdit('cost', value);
 			}}
-			onmouseenter={onTooltipShow}
-			onmouseleave={onTooltipHide}
 		>
 			<span>{formatCost(value)}</span>
 		</button>
@@ -106,15 +94,13 @@
 			{#each value || [] as boothId (boothId)}
 				<button
 					class="booth-tag-btn"
-					data-tooltip="Edit Booths"
-					aria-label="Edit Booths"
+					aria-label="Edit booths"
+					{@attach tooltip('Edit booths')}
 					onclick={(e) => {
 						e.preventDefault();
 						e.stopPropagation();
 						handleEdit('booths', value);
 					}}
-					onmouseenter={onTooltipShow}
-					onmouseleave={onTooltipHide}
 				>
 					<span class="booth-tag">
 						{formatBooths([boothId], boothsById)[0]}
@@ -127,11 +113,9 @@
 	<td class="action-col" data-label="">
 		<button
 			class="delete-button"
-			data-tooltip="Delete Item"
-			aria-label="Delete Item"
+			aria-label="Delete item"
+			{@attach tooltip('Delete item')}
 			onclick={handleDelete}
-			onmouseenter={onTooltipShow}
-			onmouseleave={onTooltipHide}
 		>
 			<svg
 				viewBox="0 0 24 24"
@@ -317,14 +301,15 @@
 		top: 50%;
 		z-index: 5;
 		transform: translateY(-50%);
-		padding: 5px 9px;
-		border-radius: 7px;
+		padding: 6px 10px;
+		border: 1px solid var(--tooltip-border);
+		border-radius: 8px;
 		background: var(--tooltip-bg);
 		color: var(--tooltip-text);
-		box-shadow: 0 4px 12px var(--tooltip-shadow);
-		font-size: 12px;
+		box-shadow: var(--tooltip-elevation);
+		font-size: 12.5px;
 		font-weight: 500;
-		line-height: 1.3;
+		line-height: 16px;
 		white-space: nowrap;
 		pointer-events: none;
 		opacity: 0;

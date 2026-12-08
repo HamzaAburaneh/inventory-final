@@ -7,6 +7,7 @@
 	import { transactionDayKey } from '../lib/transactionHistory';
 	import { locationLabel } from '../lib/stockLocations.js';
 	import { getStorageTypeIcon, motionDuration } from '../lib/tableUtils.js';
+	import { tooltip } from '../lib/tooltip.svelte.js';
 	import {
 		historyChange,
 		historyKind,
@@ -246,7 +247,7 @@
 	<button
 		type="button"
 		class="item-link"
-		title={`Show all history for ${row.transaction.itemName}`}
+		{@attach tooltip('Show all history')}
 		onclick={() => onPickItem?.(row.transaction.itemName)}>{row.transaction.itemName}</button
 	>
 {/snippet}
@@ -307,7 +308,7 @@
 								<td class={['num', 'after', { zero: row.after === 0, none: row.after === null }]}
 									>{row.after ?? '—'}</td
 								>
-								<td class="by" title={row.transaction.user}
+								<td class="by" {@attach tooltip(row.transaction.user)}
 									>{personLabel(row.transaction.user, names)}</td
 								>
 							</tr>
@@ -342,7 +343,7 @@
 							</div>
 							<div class="card-when">
 								{formatTime(row.transaction.timestamp)}<span class="dot" aria-hidden="true">·</span
-								><span class="card-user" title={row.transaction.user}
+								><span class="card-user" {@attach tooltip(row.transaction.user)}
 									>{personLabel(row.transaction.user, names)}</span
 								>
 							</div>

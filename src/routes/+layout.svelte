@@ -4,6 +4,7 @@
 	import { startStockQueue } from '../lib/stockActionQueue.js';
 	import VerifyEmailBanner from '../components/VerifyEmailBanner.svelte';
 	import Notification from '../components/Notification.svelte';
+	import Tooltip from '../components/Tooltip.svelte';
 	import '../styles/global.css';
 	import { authStore, authReady } from '../stores/authStore.js';
 	import { groupStore } from '../stores/groupStore.js';
@@ -150,6 +151,9 @@
 		</div>
 	{/key}
 </main>
+
+<!-- The app's one tooltip; elements opt in with the `tooltip` attachment. -->
+<Tooltip />
 
 <style>
 	.skip-link {

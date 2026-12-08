@@ -1,42 +1,63 @@
 <script>
 	import { fade } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { tooltipState, TOOLTIP_ID } from '../lib/tooltip.svelte.js';
 
-	let { text, x = 0, y = 0, visible = false } = $props();
-
-	// Same quick fade as the low-stock hint in the table.
+	// Rendered once, in the root layout. Elements opt in with the `tooltip`
+	// attachment from src/lib/tooltip.svelte.js.
 	const quick = $derived({ duration: prefersReducedMotion.current ? 0 : 150 });
+
+	/**
+	 * Puts the tooltip in the top layer so it shows over open dialogs too.
+	 * @param {HTMLElement} node
+	 */
+	function raise(node) {
+		if (typeof node.showPopover === 'function' && !node.matches(':popover-open')) {
+			node.showPopover();
+		}
+	}
 </script>
 
-{#if visible}
+{#if tooltipState.visible}
 	<div
-		class="tooltip"
+		id={TOOLTIP_ID}
+		class={['tooltip', { below: tooltipState.below }]}
 		role="tooltip"
-		style="left: {x}px; top: {y}px;"
+		popover="manual"
+		style:left="{tooltipState.x}px"
+		style:top="{tooltipState.y}px"
+		{@attach raise}
 		in:fade={quick}
 		out:fade={quick}
 	>
-		{text}
+		{tooltipState.text}
 	</div>
 {/if}
 
 <style>
+	/* "Paper": the same surface, hairline and soft shadow as the calm cards. */
 	.tooltip {
-		position: absolute;
-		background-color: color-mix(in srgb, var(--tooltip-bg) 92%, transparent);
-		-webkit-backdrop-filter: blur(6px);
-		backdrop-filter: blur(6px);
-		color: var(--tooltip-text);
+		position: fixed;
+		inset: auto;
+		margin: 0;
+		overflow: visible;
+		transform: translate(-50%, -100%);
+		box-sizing: border-box;
+		max-width: min(18rem, calc(100vw - 2rem));
+		padding: 6px 10px;
 		border: 1px solid var(--tooltip-border);
-		padding: 0.5rem 0.75rem;
-		border-radius: 0.375rem;
-		font-size: 0.875rem;
+		border-radius: 8px;
+		background: var(--tooltip-bg);
+		color: var(--tooltip-text);
+		box-shadow: var(--tooltip-elevation);
+		font-size: 12.5px;
+		font-weight: 500;
+		line-height: 16px;
 		z-index: 2000;
 		pointer-events: none;
-		transform: translate(-50%, -100%);
-		/* Basis strings ("12 days of sales, steady") run long enough to reach the
-		   viewport edge on one line, so wrap instead of overflowing. */
-		max-width: min(18rem, calc(100vw - 2rem));
-		box-shadow: 0 0.25rem 0.5rem var(--tooltip-shadow);
+	}
+
+	.tooltip.below {
+		transform: translate(-50%, 0);
 	}
 </style>

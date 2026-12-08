@@ -10,7 +10,6 @@
 	import ItemCardMobile from './ItemCardMobile.svelte';
 	import ItemSheetMobile from './ItemSheetMobile.svelte';
 	import DeleteModal from './DeleteModal.svelte';
-	import Tooltip from './Tooltip.svelte';
 
 	let {
 		paginatedItems = [],
@@ -29,10 +28,6 @@
 	let isDeleting = $derived(deletingItemId !== null);
 	let showDeleteConfirm = $state(false);
 	let itemToDelete = $state(null);
-	let tooltipText = $state('');
-	let tooltipX = $state(0);
-	let tooltipY = $state(0);
-	let showTooltip = $state(false);
 
 	// Rows the box always shows without scrolling (the default page size).
 	const FIT_ROWS = 10;
@@ -222,25 +217,6 @@
 		sheetId == null ? null : (paginatedItems.find((item) => item.id === sheetId) ?? null)
 	);
 
-	function handleTooltipShow(event) {
-		// Hover tooltips don't make sense on touch screens — mouseenter fires on
-		// tap but mouseleave never comes, leaving the tooltip stuck on screen.
-		if (window.matchMedia('(hover: none)').matches) return;
-		const button = event.currentTarget;
-		const rect = button.getBoundingClientRect();
-		const scrollX = window.pageXOffset || document.documentElement.scrollLeft;
-		const scrollY = window.pageYOffset || document.documentElement.scrollTop;
-
-		tooltipX = rect.left + scrollX + rect.width / 2;
-		tooltipY = rect.top + scrollY - 8;
-		tooltipText = button.dataset.tooltip;
-		showTooltip = true;
-	}
-
-	function handleTooltipHide() {
-		showTooltip = false;
-	}
-
 	function handleDelete(id, itemName) {
 		itemToDelete = { id, name: itemName };
 		showDeleteConfirm = true;
@@ -318,8 +294,6 @@
 								{item}
 								onEdit={handleEdit}
 								onDelete={handleDelete}
-								onTooltipShow={handleTooltipShow}
-								onTooltipHide={handleTooltipHide}
 							/>
 							<TableCell
 								type="count"
@@ -327,8 +301,6 @@
 								{item}
 								onEdit={handleEdit}
 								onDelete={handleDelete}
-								onTooltipShow={handleTooltipShow}
-								onTooltipHide={handleTooltipHide}
 							/>
 							<TableCell
 								type="lowCount"
@@ -336,8 +308,6 @@
 								{item}
 								onEdit={handleEdit}
 								onDelete={handleDelete}
-								onTooltipShow={handleTooltipShow}
-								onTooltipHide={handleTooltipHide}
 							/>
 							<TableCell
 								type="cost"
@@ -345,8 +315,6 @@
 								{item}
 								onEdit={handleEdit}
 								onDelete={handleDelete}
-								onTooltipShow={handleTooltipShow}
-								onTooltipHide={handleTooltipHide}
 							/>
 							<TableCell
 								type="totalValue"
@@ -354,8 +322,6 @@
 								{item}
 								onEdit={handleEdit}
 								onDelete={handleDelete}
-								onTooltipShow={handleTooltipShow}
-								onTooltipHide={handleTooltipHide}
 							/>
 							<TableCell
 								type="stockByStorage"
@@ -363,8 +329,6 @@
 								{item}
 								onEdit={handleEdit}
 								onDelete={handleDelete}
-								onTooltipShow={handleTooltipShow}
-								onTooltipHide={handleTooltipHide}
 							/>
 							<TableCell
 								type="booths"
@@ -373,8 +337,6 @@
 								{boothsById}
 								onEdit={handleEdit}
 								onDelete={handleDelete}
-								onTooltipShow={handleTooltipShow}
-								onTooltipHide={handleTooltipHide}
 							/>
 							<TableCell
 								type="action"
@@ -382,8 +344,6 @@
 								{item}
 								onEdit={handleEdit}
 								onDelete={handleDelete}
-								onTooltipShow={handleTooltipShow}
-								onTooltipHide={handleTooltipHide}
 							/>
 						</tr>
 					{/each}
@@ -437,8 +397,6 @@
 	onDelete={handleDelete}
 	onClose={() => (sheetId = null)}
 />
-
-<Tooltip text={tooltipText} x={tooltipX} y={tooltipY} visible={showTooltip} />
 
 <DeleteModal
 	visible={showDeleteConfirm}

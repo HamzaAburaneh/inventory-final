@@ -25,7 +25,7 @@
 		savedByLabel,
 		sortRows
 	} from '../../lib/orderSheet.js';
-	import Tooltip from '../../components/Tooltip.svelte';
+	import { tooltip, hideTooltip } from '../../lib/tooltip.svelte.js';
 	import { numericInput } from '../../lib/numericInput.js';
 	import { clearOrderDraft, saveOrderDraft, subscribeOrderDraft } from '../../lib/orders.js';
 	import { dayFromKey, torontoDayKey } from '../../lib/cneCalendar.js';
@@ -538,52 +538,6 @@
 		return sortDir === 'asc' ? ', currently ascending' : ', currently descending';
 	}
 
-	// ————————————————————————————————————————————————————————————————————
-	// Tooltips
-	//
-	// The shared Tooltip component rather than a native `title`: a title is OS
-	// chrome that never follows the theme, waits a second to appear, and is
-	// unreachable by keyboard or touch.
-	// ————————————————————————————————————————————————————————————————————
-
-	let tooltip = $state({ text: '', x: 0, y: 0, visible: false });
-	const TOOLTIP_VIEWPORT_GUTTER = 16;
-	const TOOLTIP_MAX_WIDTH = 288;
-
-	/**
-	 * @param {{currentTarget: HTMLElement}} event - Pointer or focus event
-	 * @param {boolean} [fromHover=false] - True when triggered by the mouse
-	 */
-	function showTip(event, fromHover = false) {
-		// Touch screens fire mouseenter on tap but never mouseleave, which would
-		// leave the tooltip stranded on screen. Focus still reaches these controls
-		// on touch, so tapping one shows it and tapping away dismisses it.
-		if (fromHover && window.matchMedia('(hover: none)').matches) return;
-		const el = event.currentTarget;
-		const text = el.dataset.tooltip;
-		if (!text) return;
-		const rect = el.getBoundingClientRect();
-		const halfWidth = Math.min(
-			TOOLTIP_MAX_WIDTH / 2,
-			(window.innerWidth - TOOLTIP_VIEWPORT_GUTTER * 2) / 2
-		);
-		const center = rect.left + rect.width / 2;
-		const safeCenter = Math.min(
-			window.innerWidth - halfWidth - TOOLTIP_VIEWPORT_GUTTER,
-			Math.max(halfWidth + TOOLTIP_VIEWPORT_GUTTER, center)
-		);
-		tooltip = {
-			text,
-			x: safeCenter + window.scrollX,
-			y: rect.top + window.scrollY - 8,
-			visible: true
-		};
-	}
-
-	function hideTip() {
-		tooltip = { ...tooltip, visible: false };
-	}
-
 	function runOutLabel(row) {
 		if (!row.runOut) return `> ${FORECAST_DAYS}d`;
 		if (forecastDates.length > 0 && row.runOut.date === forecastDates[0]) return 'today';
@@ -753,13 +707,12 @@
 				checked={row.included}
 				onchange={(e) => toggleIncluded(row, e)}
 				aria-label={`Include ${row.name} in the order`}
-				data-tooltip={row.included
-					? 'Untick to leave this item off the order'
-					: 'Tick to put this item back on the order'}
-				onmouseenter={(e) => showTip(e, true)}
-				onmouseleave={hideTip}
-				onfocus={(e) => showTip(e)}
-				onblur={hideTip}
+				{@attach tooltip(
+					row.included
+						? 'Untick to leave this item off the order'
+						: 'Tick to put this item back on the order',
+					{ tap: true }
+				)}
 			/>
 		</label>
 		<div class="cell-name">
@@ -777,11 +730,9 @@
 				<button
 					type="button"
 					class="conf-tag {CONFIDENCE_META[row.confidence.level].cls}"
-					data-tooltip={row.confidence.basis || CONFIDENCE_META[row.confidence.level].label}
-					onmouseenter={(e) => showTip(e, true)}
-					onmouseleave={hideTip}
-					onfocus={(e) => showTip(e)}
-					onblur={hideTip}
+					{@attach tooltip(row.confidence.basis || CONFIDENCE_META[row.confidence.level].label, {
+						tap: true
+					})}
 				>
 					<span aria-hidden="true">{CONFIDENCE_META[row.confidence.level].short}</span>
 					<span class="sr-only">{CONFIDENCE_META[row.confidence.level].label}</span>
@@ -841,7 +792,7 @@
 					type="button"
 					class="qty-restore"
 					onclick={() => {
-						hideTip();
+						hideTooltip();
 						adjustments[row.id] = 0;
 						resetQty(row.id);
 					}}
@@ -849,11 +800,7 @@
 					aria-label={row.edited
 						? `Restore the suggested ${row.suggested} cases of ${row.name}`
 						: `${row.name} is already at the suggested ${row.suggested} cases`}
-					data-tooltip="Restore suggested quantity"
-					onmouseenter={(e) => showTip(e, true)}
-					onmouseleave={hideTip}
-					onfocus={(e) => showTip(e)}
-					onblur={hideTip}
+					{@attach tooltip('Restore suggested quantity', { tap: true })}
 				>
 					<span aria-hidden="true">&#8634;</span>
 					<span>{row.suggested}</span>
@@ -1174,9 +1121,7 @@
 					<button class="link-btn" onclick={() => (editsOnly = false)}>Show all items</button>
 				</p>
 			{/if}
-			<!-- The tooltip is placed in page coordinates, so a row scrolling inside
-		     this box would slide out from under it. -->
-			<div class="table-scroll" onscroll={hideTip}>
+			<div class="table-scroll">
 				{@render colHead()}
 				{#each SECTIONS as cfg (cfg.key)}
 					{@render group(cfg)}
@@ -1262,8 +1207,6 @@
 			</button>
 		</div>
 	{/if}
-
-	<Tooltip text={tooltip.text} x={tooltip.x} y={tooltip.y} visible={tooltip.visible} />
 </div>
 
 <style>

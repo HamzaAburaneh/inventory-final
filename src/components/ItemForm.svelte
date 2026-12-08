@@ -8,6 +8,7 @@
 	import { numericInput } from '../lib/numericInput.js';
 	import { locationLabel } from '../lib/stockLocations.js';
 	import { getStorageTypeIcon } from '../lib/tableUtils.js';
+	import { tooltip } from '../lib/tooltip.svelte.js';
 
 	// `variant="panel"` drops the collapsible card header and lays the fields out in
 	// one column, for hosting the form inside a drawer that supplies its own chrome.
@@ -196,7 +197,7 @@
 										class="error-message"
 										in:fly={errorIn}
 										out:fade={errorOut}
-										title={errors.name}
+										{@attach tooltip(errors.name, { overflowOnly: true })}
 									>
 										{errors.name}
 									</div>
@@ -284,7 +285,7 @@
 											class="error-message"
 											in:fly={errorIn}
 											out:fade={errorOut}
-											title={errors.lowCount}
+											{@attach tooltip(errors.lowCount, { overflowOnly: true })}
 										>
 											{errors.lowCount}
 										</div>
@@ -312,7 +313,7 @@
 											class="error-message"
 											in:fly={errorIn}
 											out:fade={errorOut}
-											title={errors.cost}
+											{@attach tooltip(errors.cost, { overflowOnly: true })}
 										>
 											{errors.cost}
 										</div>

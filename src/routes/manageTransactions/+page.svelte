@@ -24,6 +24,7 @@
 	import { notificationStore } from '../../stores/notificationStore';
 	import { applySorting } from '../../lib/items';
 	import { isLowStock, motionDuration } from '../../lib/tableUtils.js';
+	import { tooltip } from '../../lib/tooltip.svelte.js';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 
 	// 'name' | 'count' | 'storage'
@@ -545,7 +546,10 @@
 		(location) => stock.stockByStorage[location] > 0
 	).length}
 	<div class="c-item">
-		<span class={['name', { muted: stock.total === 0 }]} title={item.name}>{item.name}</span>
+		<span
+			class={['name', { muted: stock.total === 0 }]}
+			{@attach tooltip(item.name, { overflowOnly: true })}>{item.name}</span
+		>
 		{#if stockedLocations > 1}
 			<span class="sub">{stock.total} in total</span>
 		{/if}
