@@ -528,7 +528,8 @@
 	:global([data-theme='dark']) .timeframe-btn.active {
 		background: #60a5fa;
 		color: #0f172a;
-		box-shadow: 0 2px 8px rgba(96, 165, 250, 0.35);
+		/* No coloured glow in dark mode; the fill already marks it. */
+		box-shadow: none;
 	}
 
 	.method-toggle {
@@ -577,7 +578,8 @@
 	:global([data-theme='dark']) .method-btn.active {
 		background: #60a5fa;
 		color: #0f172a;
-		box-shadow: 0 2px 8px rgba(96, 165, 250, 0.35);
+		/* No coloured glow in dark mode; the fill already marks it. */
+		box-shadow: none;
 	}
 
 	@media (min-width: 768px) {
@@ -760,7 +762,7 @@
 	}
 
 	:global([data-theme='dark']) .text-gray-800 {
-		color: #e5e7eb;
+		color: #e8e6e3;
 	}
 
 	:global([data-theme='dark']) .border-blue-200 {
@@ -770,7 +772,7 @@
 	/* Light-only grays that sit on the (now dark) cards need lighter text in dark
 	   mode; skeleton bars need a darker fill. */
 	:global([data-theme='dark']) .text-gray-600 {
-		color: #9ca3af;
+		color: #a2a09d;
 	}
 
 	:global([data-theme='dark']) .text-blue-600 {
@@ -778,7 +780,7 @@
 	}
 
 	:global([data-theme='dark']) .bg-gray-200 {
-		background-color: #2c2c2c;
+		background-color: #2d2c2a;
 	}
 
 	@keyframes pulse {

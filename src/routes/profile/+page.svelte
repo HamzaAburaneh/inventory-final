@@ -4,8 +4,10 @@
 	import { goto } from '$app/navigation';
 	import { fly, fade } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { notificationStore } from '../../stores/notificationStore.js';
 	import { sendVerificationEmail } from '../../lib/auth.js';
+	import { slidingIndicator } from '../../lib/slidingIndicator.js';
 	import GroupManager from '../../components/GroupManager.svelte';
 	import BoothManager from '../../components/BoothManager.svelte';
 
@@ -20,22 +22,35 @@
 	let verifySending = $state(false);
 	let verifyChecking = $state(false);
 
+	// Settings sections shown in the sidebar tablist.
+	const SECTIONS = [
+		{ id: 'account', label: 'Account' },
+		{ id: 'group', label: 'Group' },
+		{ id: 'booths', label: 'Booths' }
+	];
+	let activeSection = $state('account');
+	// Panels only rise once a tab has been switched; on first load the page's own
+	// entrance already covers it, and both together looked like a double move.
+	let switched = $state(false);
+
+	/** @param {string} id */
+	function selectSection(id) {
+		if (id === activeSection) return;
+		activeSection = id;
+		switched = true;
+	}
+	/** @type {HTMLButtonElement[]} */
+	const tabEls = [];
+
+	// The tablist lies flat as a tray on phones.
+	const narrow = new MediaQuery('max-width: 48rem');
+	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
+	// The save strip rises into place at the container's bottom edge; the
+	// container's height is fixed, so nothing else moves.
+	const saveRise = $derived({ y: 10, duration: reducedMotion.current ? 0 : 200, easing: cubicOut });
+
 	// Derived: true when the form differs from the persisted baseline.
 	const dirty = $derived(name !== initialName || phone !== initialPhone);
-
-	const initials = $derived(
-		user
-			? user.displayName
-				? user.displayName
-						.split(' ')
-						.map((w) => w[0] ?? '')
-						.filter(Boolean)
-						.slice(0, 2)
-						.join('')
-						.toUpperCase()
-				: (user.email?.[0] ?? '?').toUpperCase()
-			: ''
-	);
 
 	// Format Firebase metadata timestamp ("2024-05-12T14:33:18Z") into a friendly
 	// localized date. Returns null if no timestamp is available.
@@ -73,6 +88,23 @@
 	$effect(() => {
 		loadUserData(user);
 	});
+
+	/**
+	 * Roving-tabindex keyboard support: arrows move and activate, Home/End jump.
+	 * @param {KeyboardEvent} event
+	 */
+	function handleTabKeydown(event) {
+		const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+		const current = SECTIONS.findIndex((s) => s.id === activeSection);
+		let next;
+		if (step) next = (current + step + SECTIONS.length) % SECTIONS.length;
+		else if (event.key === 'Home') next = 0;
+		else if (event.key === 'End') next = SECTIONS.length - 1;
+		else return;
+		event.preventDefault();
+		selectSection(SECTIONS[next].id);
+		tabEls[next]?.focus();
+	}
 
 	async function handleSubmit() {
 		isUpdating = true;
@@ -136,246 +168,74 @@
 </script>
 
 {#if user}
-	<!-- `animate-in fade-in slide-in-from-bottom-4 duration-500` is Tailwind v4
-	     shorthand for the page-level fade+slide entrance. -->
-	<div class="profile-page animate-in fade-in slide-in-from-bottom-4 duration-500">
-		<div class="profile-shell">
-			<!-- ── Hero card ─────────────────────────────────────────────── -->
-			<section
-				class="hero-card"
-				in:fly={{ y: 14, duration: 360, easing: cubicOut, delay: 40 }}
-				aria-label="Account overview"
-			>
-				<div class="hero-top">
-					<div class="avatar-ring transition-transform duration-300 ease-out hover:scale-105">
-						<div class="avatar">
-							{#if user.photoURL}
-								<img src={user.photoURL} alt="" />
-							{:else}
-								<span>{initials}</span>
-							{/if}
-						</div>
-					</div>
+	<div
+		class="profile-page"
+		in:fly={{ y: 8, duration: reducedMotion.current ? 0 : 280, easing: cubicOut }}
+	>
+		<!-- Header like Manage Items: the title, then the account facts in one muted line. -->
+		<header class="page-head">
+			<h1>Profile</h1>
+			<p class="meta-line">
+				<span class={['status-pill', user.emailVerified ? 'verified' : 'unverified']}>
+					{user.emailVerified ? 'Verified' : 'Unverified'}
+				</span>
+				{#if !user.emailVerified}
+					<button
+						type="button"
+						class="verify-link"
+						onclick={resendVerification}
+						disabled={verifySending}
+					>
+						{verifySending ? 'Sending…' : 'Resend email'}
+					</button>
+					<span class="meta-sep" aria-hidden="true">·</span>
+					<button
+						type="button"
+						class="verify-link"
+						onclick={recheckVerification}
+						disabled={verifyChecking}
+					>
+						{verifyChecking ? 'Checking…' : "I've verified"}
+					</button>
+				{/if}
+				<span class="meta-sep" aria-hidden="true">·</span>
+				<span>Member since {joinedDate ?? '—'}</span>
+				<span class="meta-sep" aria-hidden="true">·</span>
+				<span>Last sign-in {lastSignIn ?? '—'}</span>
+			</p>
+		</header>
 
-					<div class="hero-id">
-						<p class="hero-label">Account</p>
-						<h1 class="hero-name">{name || 'Unnamed user'}</h1>
-						<p class="hero-email">{email}</p>
-					</div>
-				</div>
-
-				<div class="hero-meta">
-					<div class="meta-item">
-						<span class="meta-label">Member since</span>
-						<span class="meta-value">{joinedDate ?? '—'}</span>
-					</div>
-					<span class="meta-divider" aria-hidden="true"></span>
-					<div class="meta-item">
-						<span class="meta-label">Last sign-in</span>
-						<span class="meta-value">{lastSignIn ?? '—'}</span>
-					</div>
-					<span class="meta-divider" aria-hidden="true"></span>
-					<div class="meta-item">
-						<span class="meta-label">Email</span>
-						<span
-							class="meta-pill"
-							class:verified={user.emailVerified}
-							class:unverified={!user.emailVerified}
-						>
-							<span class="meta-dot animate-pulse" aria-hidden="true"></span>
-							{user.emailVerified ? 'Verified' : 'Unverified'}
-						</span>
-						{#if !user.emailVerified}
-							<div class="verify-actions">
-								<button class="verify-link" onclick={resendVerification} disabled={verifySending}>
-									{verifySending ? 'Sending…' : 'Resend email'}
-								</button>
-								<span class="verify-sep" aria-hidden="true">·</span>
-								<button class="verify-link" onclick={recheckVerification} disabled={verifyChecking}>
-									{verifyChecking ? 'Checking…' : "I've verified"}
-								</button>
-							</div>
-						{/if}
-					</div>
-				</div>
-			</section>
-
-			<!-- ── Edit form card ────────────────────────────────────────── -->
-			<section
-				class="form-card"
-				in:fly={{ y: 14, duration: 360, easing: cubicOut, delay: 120 }}
-				aria-label="Profile details"
-			>
-				<header class="card-header">
-					<div>
-						<h2 class="card-title">Profile details</h2>
-						<p class="card-subtitle">Update how you appear across StockSense.</p>
-					</div>
-				</header>
-
-				<form
-					class="profile-form"
-					onsubmit={(e) => {
-						e.preventDefault();
-						handleSubmit();
-					}}
+		<!-- Two matched cards: the section list (Sign out at its foot) and the section. -->
+		<div class="shell">
+			<div class="sidebar">
+				<div
+					class="tablist"
+					role="tablist"
+					aria-label="Profile sections"
+					aria-orientation={narrow.current ? 'horizontal' : 'vertical'}
+					{@attach slidingIndicator('[role="tab"][aria-selected="true"]', activeSection)}
 				>
-					<div class="field">
-						<label for="profile-name" class="field-label">Username</label>
-						<div class="field-input-wrap">
-							<svg
-								class="field-icon"
-								xmlns="http://www.w3.org/2000/svg"
-								width="15"
-								height="15"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-								<circle cx="12" cy="7" r="4"></circle>
-							</svg>
-							<input
-								id="profile-name"
-								type="text"
-								class="field-input"
-								bind:value={name}
-								required
-								autocomplete="name"
-								placeholder="Your display name"
-							/>
-						</div>
-					</div>
-
-					<div class="field">
-						<label for="profile-email" class="field-label">
-							Email
-							<span class="field-readonly">Read-only</span>
-						</label>
-						<div class="field-input-wrap">
-							<svg
-								class="field-icon"
-								xmlns="http://www.w3.org/2000/svg"
-								width="15"
-								height="15"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path
-									d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"
-								></path>
-								<polyline points="22,6 12,13 2,6"></polyline>
-							</svg>
-							<input
-								id="profile-email"
-								type="email"
-								class="field-input"
-								bind:value={email}
-								disabled
-								autocomplete="email"
-							/>
-						</div>
-					</div>
-
-					<div class="field">
-						<label for="profile-phone" class="field-label">Phone</label>
-						<div class="field-input-wrap">
-							<svg
-								class="field-icon"
-								xmlns="http://www.w3.org/2000/svg"
-								width="15"
-								height="15"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path
-									d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"
-								></path>
-							</svg>
-							<input
-								id="profile-phone"
-								type="tel"
-								class="field-input"
-								bind:value={phone}
-								autocomplete="tel"
-								placeholder="Add a phone number"
-							/>
-						</div>
-					</div>
-
-					<div class="form-actions">
+					<span class="tab-indicator" data-sliding-indicator aria-hidden="true"></span>
+					{#each SECTIONS as section, i (section.id)}
 						<button
 							type="button"
-							class="btn btn-ghost"
-							onclick={handleReset}
-							disabled={!dirty || isUpdating}
+							class="tab"
+							role="tab"
+							id="profile-tab-{section.id}"
+							aria-selected={activeSection === section.id}
+							aria-controls="profile-panel-{section.id}"
+							tabindex={activeSection === section.id ? 0 : -1}
+							bind:this={tabEls[i]}
+							onclick={() => selectSection(section.id)}
+							onkeydown={handleTabKeydown}
 						>
-							Discard
+							{section.label}
 						</button>
-						<button type="submit" class="btn btn-primary" disabled={!dirty || isUpdating}>
-							{#if isUpdating}
-								<!-- `animate-spin` (Tailwind) replaces the bespoke keyframes. -->
-								<span class="btn-spinner animate-spin" aria-hidden="true"></span>
-								Saving…
-							{:else}
-								<svg
-									xmlns="http://www.w3.org/2000/svg"
-									width="15"
-									height="15"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2.25"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<polyline points="20 6 9 17 4 12"></polyline>
-								</svg>
-								Save changes
-							{/if}
-						</button>
-					</div>
-				</form>
-			</section>
-
-			<!-- ── Group management ──────────────────────────────────────── -->
-			<div in:fly={{ y: 14, duration: 360, easing: cubicOut, delay: 200 }}>
-				<GroupManager {user} />
-			</div>
-
-			<!-- ── Booth management ───────────────────────────────────────── -->
-			<div in:fly={{ y: 14, duration: 360, easing: cubicOut, delay: 240 }}>
-				<BoothManager />
-			</div>
-
-			<!-- ── Sign out card ─────────────────────────────────────────── -->
-			<section
-				class="danger-card"
-				in:fly={{ y: 14, duration: 360, easing: cubicOut, delay: 260 }}
-				aria-label="Session"
-			>
-				<div class="danger-copy">
-					<h3 class="danger-title">Sign out</h3>
-					<p class="danger-sub">
-						End your current session on this device. You can sign back in anytime.
-					</p>
+					{/each}
 				</div>
-				<button type="button" class="btn btn-danger" onclick={handleSignOut}>
+
+				<div class="side-divider" aria-hidden="true"></div>
+				<button type="button" class="signout" onclick={handleSignOut}>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						width="15"
@@ -394,483 +254,533 @@
 					</svg>
 					Sign out
 				</button>
-			</section>
+			</div>
+
+			<div class="panels" data-switched={switched || undefined}>
+				<!-- Scrolls inside the card's 4px inset, so the thin scrollbar never
+				     touches the card's border or rounded corners. -->
+				<div class="scroller">
+					<section
+						class="panel"
+						role="tabpanel"
+						id="profile-panel-account"
+						aria-labelledby="profile-tab-account"
+						hidden={activeSection !== 'account'}
+					>
+						<h2 class="section-title">Profile details</h2>
+
+						<form
+							class="profile-form"
+							onsubmit={(e) => {
+								e.preventDefault();
+								handleSubmit();
+							}}
+						>
+							<div class="fields">
+								<div class="field">
+									<label for="profile-name" class="field-label">Username</label>
+									<input
+										id="profile-name"
+										type="text"
+										class="field-input"
+										bind:value={name}
+										required
+										autocomplete="name"
+										placeholder="Your display name"
+									/>
+								</div>
+
+								<div class="field">
+									<label for="profile-phone" class="field-label">Phone</label>
+									<input
+										id="profile-phone"
+										type="tel"
+										class="field-input"
+										bind:value={phone}
+										autocomplete="tel"
+										placeholder="Add a phone number"
+									/>
+								</div>
+							</div>
+
+							<!-- The email signs you in and can't be edited here, so it reads as text. -->
+							<div class="email-row">
+								<span class="email-label">Email</span>
+								<span class="email-value">{email}</span>
+								<span class="email-note">Can't be changed</span>
+							</div>
+
+							<!-- Appears only once something has changed (or while saving). -->
+							{#if dirty || isUpdating}
+								<div class="save-wrap" transition:fly={saveRise}>
+									<div class="save-strip">
+										<span class="save-note">{isUpdating ? 'Saving…' : 'Unsaved changes'}</span>
+										<div class="save-actions">
+											<button
+												type="button"
+												class="dlg-btn dlg-cancel"
+												onclick={handleReset}
+												disabled={isUpdating}
+											>
+												Discard
+											</button>
+											<button type="submit" class="dlg-btn dlg-primary" disabled={isUpdating}>
+												{#if isUpdating}
+													<!-- `animate-spin` (Tailwind) drives the rotation. -->
+													<span class="spinner animate-spin" aria-hidden="true"></span>
+													Saving…
+												{:else}
+													Save changes
+												{/if}
+											</button>
+										</div>
+									</div>
+								</div>
+							{/if}
+						</form>
+					</section>
+
+					<section
+						class="panel"
+						role="tabpanel"
+						id="profile-panel-group"
+						aria-labelledby="profile-tab-group"
+						hidden={activeSection !== 'group'}
+					>
+						<GroupManager {user} />
+					</section>
+
+					<section
+						class="panel"
+						role="tabpanel"
+						id="profile-panel-booths"
+						aria-labelledby="profile-tab-booths"
+						hidden={activeSection !== 'booths'}
+					>
+						<BoothManager />
+					</section>
+				</div>
+			</div>
 		</div>
 	</div>
 {:else}
-	<div class="login-message animate-in fade-in duration-300" in:fade={{ duration: 200 }}>
+	<div class="login-message" in:fade={{ duration: 200 }}>
 		<p>Please log in to view your profile.</p>
 	</div>
 {/if}
 
 <style>
-	/* ── Theme-aware accent ───────────────────────────────────────── */
-	/* This page tracks the app-wide accent (`--tech-accent`): blue in the light
-	   theme, gold in the dark theme — the same tokens the login page and navbar
-	   use, so the profile no longer reads as a separate indigo island. */
-
-	/* ── Layout shell ───────────────────────────────────────────────── */
+	/* ── Page ──────────────────────────────────────────────────────── */
 	.profile-page {
-		width: 100%;
-		display: flex;
-		justify-content: center;
-	}
-
-	.profile-shell {
-		width: 100%;
-		max-width: 760px;
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
-		padding: 1.25rem 0 2.5rem;
-	}
-
-	/* ── Hero card ──────────────────────────────────────────────────── */
-	.hero-card {
-		position: relative;
-		overflow: hidden;
-		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		border-radius: 16px;
-		padding: 1.75rem;
-		box-shadow:
-			0 1px 2px rgba(0, 0, 0, 0.04),
-			0 8px 24px rgba(0, 0, 0, 0.05);
-	}
-
-	.hero-top {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 1.25rem;
-	}
-
-	/* ── Avatar ─────────────────────────────────────────────────────── */
-	.avatar-ring {
-		position: relative;
-		flex-shrink: 0;
-		padding: 3px;
-		border-radius: 50%;
-		/* Solid app accent: blue in light mode, gold in dark mode. */
-		background: var(--tech-accent);
-	}
-
-	.avatar {
-		width: 72px;
-		height: 72px;
-		border-radius: 50%;
-		background: var(--container-bg);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		overflow: hidden;
-		/* Initials take the app accent so they match the ring. */
-		color: var(--tech-accent);
-		font-size: 1.5rem;
-		font-weight: 700;
-		letter-spacing: 0.02em;
-	}
-
-	.avatar img {
+		gap: 20px;
 		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		display: block;
+		max-width: 1040px;
+		margin: 0 auto;
+		padding: 40px 32px 64px;
+		background: var(--background-color);
+		/* The save strip's soft tint. */
+		--side-bg: color-mix(in srgb, var(--calm-soft) 55%, var(--container-bg));
 	}
 
-	.hero-id {
-		min-width: 0;
-		flex: 1;
-	}
-
-	.hero-label {
-		margin: 0 0 0.25rem;
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		color: var(--text-color-dimmed);
-	}
-
-	.hero-name {
+	.page-head h1 {
 		margin: 0;
-		font-size: var(--text-2xl);
-		font-weight: var(--font-weight-bold);
-		color: var(--text-color);
-		letter-spacing: -0.015em;
+		font-size: 28px;
+		font-weight: 600;
+		letter-spacing: -0.02em;
 		line-height: 1.2;
-		word-break: break-word;
+		color: var(--text-color);
 	}
 
-	.hero-email {
-		margin: 0.25rem 0 0;
-		font-size: 0.875rem;
-		color: var(--text-color-dimmed);
-		word-break: break-all;
-	}
-
-	/* Meta strip */
-	.hero-meta {
-		position: relative;
-		margin-top: 1.5rem;
+	.meta-line {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.75rem 1.25rem;
-		padding-top: 1.25rem;
-		border-top: 1px solid var(--table-border-color);
+		gap: 6px;
+		margin: 4px 0 0;
+		font-size: 14px;
+		color: var(--calm-muted);
 	}
 
-	.meta-item {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		min-width: 0;
-	}
-
-	.meta-label {
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--text-color-dimmed);
-	}
-
-	.meta-value {
-		font-size: 0.9rem;
-		font-weight: 500;
-		color: var(--text-color);
-	}
-
-	.meta-pill {
+	.status-pill {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.4rem;
-		padding: 0.25rem 0.6rem;
+		padding: 2px 8px;
 		border-radius: 999px;
-		font-size: 0.8rem;
-		font-weight: 600;
-		width: fit-content;
+		font-size: 12px;
+		font-weight: 500;
 	}
 
-	.meta-pill.verified {
-		color: #16a34a;
-		background: rgba(22, 163, 74, 0.12);
+	.status-pill.verified {
+		background: color-mix(in srgb, var(--event-add) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--event-add) var(--shade-pct), var(--shade-base));
 	}
 
-	.meta-pill.unverified {
-		color: #d97706;
-		background: rgba(217, 119, 6, 0.14);
-	}
-
-	:global([data-theme='dark']) .meta-pill.verified {
-		color: #4ade80;
-		background: rgba(74, 222, 128, 0.14);
-	}
-
-	:global([data-theme='dark']) .meta-pill.unverified {
-		color: #fbbf24;
-		background: rgba(251, 191, 36, 0.14);
-	}
-
-	.verify-actions {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		margin-top: 0.4rem;
+	.status-pill.unverified {
+		background: color-mix(in srgb, var(--low-text) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--low-text) var(--shade-pct), var(--shade-base));
 	}
 
 	.verify-link {
+		padding: 0;
 		border: none;
 		background: transparent;
-		color: #d97706;
-		font-size: 0.75rem;
-		font-weight: 600;
-		padding: 0;
+		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
+		font: inherit;
+		font-size: 13px;
+		font-weight: 500;
 		cursor: pointer;
-		font-family: inherit;
-		text-decoration: underline;
 		text-underline-offset: 2px;
 	}
 
 	.verify-link:hover:not(:disabled) {
-		color: #b45309;
+		text-decoration: underline;
 	}
 
-	:global([data-theme='dark']) .verify-link {
-		color: #fbbf24;
+	.verify-link:focus {
+		outline: none;
 	}
 
-	:global([data-theme='dark']) .verify-link:hover:not(:disabled) {
-		color: #fcd34d;
+	.verify-link:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 2px;
+		border-radius: 3px;
 	}
 
 	.verify-link:disabled {
 		opacity: 0.6;
 		cursor: not-allowed;
-		text-decoration: none;
 	}
 
-	.verify-sep {
-		color: var(--text-color-dimmed);
-		font-size: 0.75rem;
+	/* ── Two cards: section list + section ──────────────────────────── */
+	/* A fixed height, so switching sections never resizes anything; a long member
+	   or booth list scrolls inside the section card instead. */
+	.shell {
+		display: grid;
+		grid-template-columns: 200px minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+		gap: 16px;
+		height: 540px;
 	}
 
-	.meta-dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: currentColor;
-	}
-
-	.meta-divider {
-		width: 1px;
-		height: 28px;
-		background: var(--table-border-color);
-	}
-
-	/* ── Form card ─────────────────────────────────────────────────── */
-	.form-card,
-	.danger-card {
+	.sidebar,
+	.panels {
+		min-width: 0;
 		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		border-radius: 16px;
-		padding: 1.75rem;
-		box-shadow:
-			0 1px 2px rgba(0, 0, 0, 0.04),
-			0 8px 24px rgba(0, 0, 0, 0.04);
+		border: 1px solid var(--calm-border);
+		border-radius: 14px;
 	}
 
-	.card-header {
-		margin-bottom: 1.5rem;
-	}
-
-	.card-title {
-		margin: 0 0 0.25rem;
-		font-size: 1.1rem;
-		font-weight: 600;
-		color: var(--text-color);
-		letter-spacing: -0.01em;
-	}
-
-	.card-subtitle {
-		margin: 0;
-		font-size: 0.875rem;
-		color: var(--text-color-dimmed);
-	}
-
-	.profile-form {
+	.sidebar {
 		display: flex;
 		flex-direction: column;
-		gap: 1.1rem;
+		padding: 6px;
+	}
+
+	.side-divider {
+		height: 1px;
+		margin: auto 4px 6px;
+		background: var(--calm-row-line);
+	}
+
+	.tablist {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.tab,
+	.signout {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		height: 34px;
+		padding: 0 10px;
+		border: none;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--calm-muted);
+		font: inherit;
+		font-size: 14px;
+		font-weight: 500;
+		text-align: left;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			background-color 0.15s ease-out,
+			color 0.15s ease-out;
+	}
+
+	.tab {
+		position: relative;
+		z-index: 1;
+	}
+
+	.tab:hover:not([aria-selected='true']) {
+		color: var(--text-color);
+		background: color-mix(in srgb, var(--text-color) 5%, transparent);
+	}
+
+	.tab[aria-selected='true'] {
+		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
+		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+	}
+
+	/* Once the indicator has landed ([data-gliding], set by slidingIndicator) it
+	   draws the selected fill, so the tab drops its own. */
+	.tablist:global([data-gliding]) .tab[aria-selected='true'] {
+		background: transparent;
+	}
+
+	.tab:focus,
+	.signout:focus {
+		outline: none;
+	}
+
+	.tab:focus-visible,
+	.signout:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 2px;
+	}
+
+	.tab-indicator {
+		position: absolute;
+		top: 0;
+		left: 0;
+		z-index: 0;
+		opacity: 0;
+		pointer-events: none;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+		transition:
+			transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+			width 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+			height 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+			opacity 160ms ease;
+	}
+
+	.tab-indicator:not([data-ready]) {
+		transition: opacity 160ms ease;
+	}
+
+	/* Sign out sits at the foot of the card: quiet until reached for. */
+	.signout svg {
+		flex-shrink: 0;
+	}
+
+	.signout:hover {
+		color: var(--low-text);
+		background: color-mix(in srgb, var(--low-text) var(--tint-pct), var(--container-bg));
+	}
+
+	/* ── Sections ──────────────────────────────────────────────────── */
+	.panels {
+		display: flex;
+		min-height: 0;
+		padding: 4px;
+	}
+
+	.scroller {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		/* Space for the scrollbar is always kept, so content never shifts when a
+		   long list makes it appear. */
+		scrollbar-gutter: stable;
+		/* Opt out of the app-wide thin standard scrollbar (which has arrow buttons
+		   on Windows) so the slim one below applies. */
+		scrollbar-width: auto;
+		scrollbar-color: auto;
+	}
+
+	.scroller::-webkit-scrollbar {
+		width: 6px;
+	}
+
+	.scroller::-webkit-scrollbar-track {
+		background: transparent;
+	}
+
+	.scroller::-webkit-scrollbar-thumb {
+		border-radius: 6px;
+		background: var(--scrollbar-thumb);
+	}
+
+	.scroller::-webkit-scrollbar-button {
+		display: none;
+	}
+
+	/* Firefox has no ::-webkit-scrollbar: a thin bar on a clear track instead. */
+	@supports (-moz-appearance: none) {
+		.scroller {
+			scrollbar-width: thin;
+			scrollbar-color: var(--scrollbar-thumb) transparent;
+		}
+	}
+
+	.panel {
+		display: flex;
+		flex: 1 0 auto;
+		flex-direction: column;
+		padding: 16px 14px 16px 20px;
+	}
+
+	.panel[hidden] {
+		display: none;
+	}
+
+	/* Fades (no movement, which briefly overflowed and flashed the scrollbar)
+	   each time a panel stops being [hidden], after the first switch. */
+	.panels[data-switched] .panel:not([hidden]) {
+		animation: panel-in 180ms ease-out;
+	}
+
+	@keyframes panel-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	.section-title {
+		margin: 0 0 14px;
+		font-size: 16px;
+		font-weight: 600;
+		color: var(--text-color);
+	}
+
+	/* ── Account form ──────────────────────────────────────────────── */
+	.profile-form {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+	}
+
+	.fields {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
 	}
 
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 0.45rem;
+		gap: 5px;
+		min-width: 0;
 	}
 
 	.field-label {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.8rem;
-		font-weight: 600;
-		color: var(--text-color);
-		letter-spacing: 0.02em;
-	}
-
-	.field-readonly {
-		margin-left: auto;
-		padding: 0.1rem 0.5rem;
-		font-size: 0.65rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--text-color-dimmed);
-		background: var(--table-header-bg);
-		border-radius: 999px;
-	}
-
-	.field-input-wrap {
-		position: relative;
-		display: flex;
-		align-items: center;
-	}
-
-	.field-icon {
-		position: absolute;
-		left: 0.9rem;
-		color: var(--text-color-dimmed);
-		pointer-events: none;
-		flex-shrink: 0;
+		font-size: 12.5px;
+		font-weight: 500;
+		color: var(--calm-muted);
 	}
 
 	.field-input {
 		width: 100%;
-		padding: 0.75rem 0.9rem 0.75rem 2.6rem;
-		font-size: 0.95rem;
-		font-weight: 500;
+		height: 40px;
+		padding: 0 12px;
+		border: 1px solid var(--calm-border);
+		border-radius: 9px;
+		background: var(--container-bg);
 		color: var(--text-color);
-		background: var(--input-bg);
-		border: 1px solid var(--input-border);
-		border-radius: 10px;
+		font: inherit;
+		font-size: 14px;
 		transition:
-			border-color 0.2s ease,
-			box-shadow 0.2s ease,
-			background-color 0.2s ease;
+			border-color 0.15s ease-out,
+			box-shadow 0.15s ease-out;
 	}
 
 	.field-input::placeholder {
 		color: var(--placeholder-text);
-		font-weight: 400;
-	}
-
-	.field-input:hover:not(:disabled) {
-		border-color: var(--input-hover-border-color);
 	}
 
 	.field-input:focus {
 		outline: none;
-		border-color: var(--tech-accent);
-		box-shadow: 0 0 0 3px rgba(var(--tech-accent-rgb), 0.18);
+		border-color: var(--input-focus-border);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--input-focus-border) 30%, transparent);
 	}
 
-	.field-input:disabled {
-		opacity: 0.7;
-		cursor: not-allowed;
-	}
-
-	.form-actions {
+	.email-row {
 		display: flex;
-		justify-content: flex-end;
-		gap: 0.75rem;
-		margin-top: 0.5rem;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 12px;
+		margin-top: 16px;
+		padding-top: 14px;
+		border-top: 1px solid var(--calm-row-line);
+		font-size: 14px;
 	}
 
-	/* ── Buttons ───────────────────────────────────────────────────── */
-	.btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.5rem;
-		padding: 0.7rem 1.2rem;
-		font-size: 0.875rem;
-		font-weight: 600;
-		letter-spacing: 0.01em;
-		border-radius: 10px;
-		border: 1px solid transparent;
-		cursor: pointer;
-		min-height: var(--touch-target-min);
-		transition:
-			transform 0.18s ease,
-			background-color 0.2s ease,
-			border-color 0.2s ease,
-			color 0.2s ease,
-			box-shadow 0.2s ease;
+	.email-label {
+		min-width: 56px;
+		font-size: 12.5px;
+		font-weight: 500;
+		color: var(--calm-muted);
 	}
 
-	.btn:disabled {
-		opacity: 0.55;
-		cursor: not-allowed;
-	}
-
-	.btn:focus-visible {
-		outline: 2px solid var(--tech-accent);
-		outline-offset: 2px;
-	}
-
-	/* Primary: solid app accent (blue/gold) with the page background as the text
-	   colour, mirroring the login submit button for cross-theme contrast. */
-	.btn-primary {
-		color: var(--tech-bg-end);
-		background: var(--tech-accent);
-		border-color: transparent;
-		box-shadow:
-			0 6px 18px -6px rgba(var(--tech-accent-rgb), 0.55),
-			inset 0 1px 0 rgba(255, 255, 255, 0.15);
-	}
-
-	.btn-primary:hover:not(:disabled) {
-		transform: translateY(-1px);
-		filter: brightness(1.08);
-		box-shadow:
-			0 10px 26px -8px rgba(var(--tech-accent-rgb), 0.65),
-			inset 0 1px 0 rgba(255, 255, 255, 0.18);
-	}
-
-	.btn-primary:active:not(:disabled) {
-		transform: translateY(0);
-	}
-
-	.btn-ghost {
+	.email-value {
+		min-width: 0;
+		overflow-wrap: anywhere;
 		color: var(--text-color);
-		background: transparent;
-		border-color: var(--table-border-color);
 	}
 
-	.btn-ghost:hover:not(:disabled) {
-		background: var(--hover-bg-color);
-		border-color: color-mix(in srgb, var(--tech-accent) 35%, var(--table-border-color));
+	.email-note {
+		margin-left: auto;
+		font-size: 12.5px;
+		color: var(--calm-muted);
 	}
 
-	.btn-danger {
-		color: #ef4444;
-		background: transparent;
-		border-color: rgba(239, 68, 68, 0.35);
+	/* The save strip spans the section's bottom edge, like a dialog footer. The
+	   wrapper sits at the bottom (margin-top: auto) and keeps 20px clear above it,
+	   and is what rises in. */
+	.save-wrap {
+		margin: auto -14px -16px -20px;
+		padding-top: 20px;
 	}
 
-	.btn-danger:hover:not(:disabled) {
-		background: rgba(239, 68, 68, 0.08);
-		border-color: rgba(239, 68, 68, 0.6);
+	.save-strip {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 16px;
+		padding: 12px 14px 12px 20px;
+		border-top: 1px solid var(--calm-border);
+		border-radius: 0 0 10px 10px;
+		background: var(--side-bg);
 	}
 
-	:global([data-theme='dark']) .btn-danger {
-		color: #f87171;
-		border-color: rgba(248, 113, 113, 0.4);
+	.save-note {
+		font-size: 13px;
+		color: var(--calm-muted);
 	}
 
-	:global([data-theme='dark']) .btn-danger:hover:not(:disabled) {
-		background: rgba(248, 113, 113, 0.12);
-		border-color: rgba(248, 113, 113, 0.6);
+	.save-actions {
+		display: flex;
+		gap: 8px;
 	}
 
-	/* Spinner border — `animate-spin` Tailwind utility drives the rotation.
-	   Uses the button's text colour so it stays legible on the accent fill in
-	   both themes (dark text on gold, light text on blue). */
-	.btn-spinner {
+	/* The dialog buttons share a row equally; here they size to their label. */
+	.save-actions .dlg-btn {
+		flex: none;
+		min-width: 104px;
+		height: 36px;
+		padding: 0 16px;
+	}
+
+	/* Uses the button's text colour so it stays legible in both themes. */
+	.spinner {
 		width: 14px;
 		height: 14px;
 		border-radius: 50%;
 		border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
 		border-top-color: currentColor;
-	}
-
-	/* ── Danger card ───────────────────────────────────────────────── */
-	.danger-card {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-
-	.danger-copy {
-		flex: 1;
-		min-width: 220px;
-	}
-
-	.danger-title {
-		margin: 0 0 0.25rem;
-		font-size: 1rem;
-		font-weight: 600;
-		color: var(--text-color);
-	}
-
-	.danger-sub {
-		margin: 0;
-		font-size: 0.85rem;
-		color: var(--text-color-dimmed);
 	}
 
 	/* ── Logged-out state ─────────────────────────────────────────── */
@@ -885,56 +795,112 @@
 		font-size: 1rem;
 	}
 
-	/* ── Responsive ───────────────────────────────────────────────── */
-	@media (min-width: 640px) {
-		.hero-card,
-		.form-card,
-		.danger-card {
-			padding: 2rem;
-		}
-	}
-
-	@media (min-width: 1024px) {
-		.profile-shell {
-			max-width: 820px;
-			padding: 1.75rem 0 3rem;
-			gap: 1.5rem;
+	/* ── Phone ─────────────────────────────────────────────────────── */
+	@media (max-width: 48rem) {
+		.profile-page {
+			gap: 16px;
+			padding: 24px 16px 48px;
 		}
 
-		.hero-name {
-			font-size: 1.65rem;
-		}
-	}
-
-	@media (max-width: 520px) {
-		.hero-top {
-			gap: 1rem;
+		.meta-line {
+			font-size: 13px;
 		}
 
-		.avatar {
-			width: 60px;
-			height: 60px;
-			font-size: 1.25rem;
+		/* The cards open up: the section list becomes a tray above the section's
+		   card, and Sign out moves to the end of the page. */
+		.shell,
+		.sidebar {
+			display: contents;
 		}
 
-		.hero-name {
-			font-size: 1.25rem;
-		}
-
-		.hero-meta {
-			gap: 0.75rem;
-		}
-
-		.meta-divider {
+		.side-divider {
 			display: none;
 		}
 
-		.form-actions {
-			flex-direction: column-reverse;
+		.tablist {
+			flex-direction: row;
+			padding: 3px;
+			border-radius: 10px;
+			background: var(--calm-soft);
 		}
 
-		.form-actions .btn {
-			width: 100%;
+		.tab {
+			flex: 1;
+			justify-content: center;
+			height: 38px;
+			text-align: center;
+		}
+
+		.tab:hover:not([aria-selected='true']) {
+			background: color-mix(in srgb, var(--text-color) 5%, var(--calm-soft));
+		}
+
+		/* On phones the page scrolls instead, so the card takes its content's height. */
+		.panels {
+			padding: 0;
+		}
+
+		.scroller {
+			overflow: visible;
+		}
+
+		.panel {
+			padding: 16px;
+		}
+
+		.signout {
+			order: 1;
+			justify-content: center;
+			height: 44px;
+			border: 1px solid var(--calm-border);
+			background: var(--container-bg);
+		}
+
+		.fields {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.field-input {
+			height: 44px;
+		}
+
+		.email-note {
+			margin-left: 0;
+			flex-basis: 100%;
+		}
+
+		.save-wrap {
+			margin: auto -16px -16px;
+		}
+
+		.save-strip {
+			padding: 12px 16px;
+			border-radius: 0 0 13px 13px;
+		}
+
+		.save-actions {
+			flex: 1;
+		}
+
+		.save-actions .dlg-btn {
+			flex: 1;
+			height: 44px;
+		}
+	}
+
+	@media (pointer: coarse) {
+		.field-input {
+			height: 44px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tab-indicator {
+			transition: none;
+		}
+
+		.panels[data-switched] .panel:not([hidden]) {
+			animation: none;
 		}
 	}
 </style>

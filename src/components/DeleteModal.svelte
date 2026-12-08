@@ -29,18 +29,35 @@
 			role="dialog"
 			tabindex="-1"
 			aria-modal="true"
-			aria-label="Delete item confirmation"
+			aria-label="Delete {itemName}?"
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={(e) => e.stopPropagation()}
 			in:fly={cardIn}
 			out:fly={cardOut}
 		>
-			<h3>Delete Item</h3>
-			<p>Are you sure you want to delete <strong>"{itemName}"</strong>?</p>
-			<p class="warning">This action cannot be undone.</p>
-			<div class="modal-buttons">
-				<button class="cancel-btn" onclick={onCancel}>Cancel</button>
-				<button class="confirm-btn" onclick={onConfirm}>Delete</button>
+			<div class="dlg-head">
+				<div class="dlg-titles">
+					<h3 class="dlg-title">Delete {itemName}?</h3>
+				</div>
+				<button type="button" class="dlg-close" aria-label="Close" onclick={onCancel}>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+						><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"
+						></line></svg
+					>
+				</button>
+			</div>
+			<p>This can’t be undone.</p>
+			<div class="dlg-actions">
+				<button type="button" class="dlg-btn dlg-cancel" onclick={onCancel}>Cancel</button>
+				<button type="button" class="dlg-btn dlg-danger" onclick={onConfirm}>Delete item</button>
 			</div>
 		</div>
 	</div>
@@ -66,66 +83,22 @@
 	}
 
 	.delete-modal {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		width: min(380px, calc(100vw - 2rem));
+		box-sizing: border-box;
+		padding: 20px;
 		background-color: var(--container-bg);
-		border-radius: 0.75rem;
-		padding: 2rem;
-		max-width: min(25rem, calc(100vw - 2rem));
-		width: 300px;
-		box-shadow: 0 0.625rem 1.875rem rgba(0, 0, 0, 0.4);
-		border: 0.063rem solid var(--table-border-color);
-		position: relative;
-	}
-
-	.delete-modal h3 {
-		margin: 0 0 1rem 0;
-		color: var(--text-color);
-		font-size: 1.25rem;
+		border: 1px solid var(--calm-border);
+		border-radius: 14px;
+		box-shadow: var(--nav-dropdown-shadow);
 	}
 
 	.delete-modal p {
-		margin: 0 0 1rem 0;
+		margin: 0;
 		color: var(--text-color);
-		line-height: 1.5;
-	}
-
-	.delete-modal .warning {
-		color: var(--low-text);
-		font-weight: 600;
-		font-size: 0.9rem;
-	}
-
-	.modal-buttons {
-		display: flex;
-		gap: 1rem;
-		margin-top: 1.5rem;
-	}
-
-	.modal-buttons button {
-		flex: 1;
-		padding: 0.75rem 1rem;
-		border: none;
-		border-radius: 0.5rem;
-		font-size: 1rem;
-		font-weight: 600;
-		cursor: pointer;
-		transition: background-color 0.15s ease-out;
-	}
-
-	.cancel-btn {
-		background-color: var(--table-border-color);
-		color: var(--text-color);
-	}
-
-	.cancel-btn:hover {
-		background-color: var(--hover-bg-color);
-	}
-
-	.confirm-btn {
-		background-color: var(--low-solid);
-		color: var(--low-on);
-	}
-
-	.confirm-btn:hover {
-		background-color: color-mix(in srgb, var(--low-solid) 88%, var(--shade-base));
+		font-size: 14px;
+		line-height: 1.55;
 	}
 </style>

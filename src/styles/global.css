@@ -71,6 +71,11 @@
 	--nav-text-color: #000000;
 	--nav-text-muted: #5f6368;
 	--nav-avatar-text: #ffffff;
+	/* Navbar profile button: a quiet grey circle that takes the accent tint on hover. */
+	--nav-avatar-bg: #f0f1f3;
+	/* Navbar account menu surface and edge. */
+	--nav-menu-bg: var(--nav-color);
+	--nav-menu-border: var(--nav-border-color);
 	/* Text on the navbar's accent pill, and the raised fill of the current mobile tile. */
 	--nav-on-accent: #ffffff;
 	--nav-raised: #ffffff;
@@ -156,6 +161,17 @@
 
 	/* === Tech/industrial design tokens (homepage revamp) === */
 	--tech-accent: #0066ff;
+	/* Items table edit hovers: the faint hint on a hovered row's editable values, and
+	   the pill under the mouse. Light uses the accent tint; dark uses grey with accent
+	   text, since a faint yellow over near-black reads olive. */
+	--edit-hint-bg: color-mix(in srgb, var(--tech-accent) calc(var(--tint-pct) / 3), transparent);
+	--edit-tag-hint-bg: color-mix(
+		in srgb,
+		var(--tech-accent) calc(var(--tint-pct) / 2),
+		var(--calm-soft)
+	);
+	--edit-pill-bg: color-mix(in srgb, var(--tech-accent) var(--tint-pct), var(--container-bg));
+	--edit-pill-text: color-mix(in srgb, var(--tech-accent) var(--shade-pct), var(--shade-base));
 	--tech-accent-rgb: 0, 102, 255;
 	--tech-bg-start: #f8f9fc;
 	--tech-bg-start-rgb: 248, 249, 252;
@@ -266,22 +282,29 @@
 	--low-text: #c8322b;
 	--low-solid: #d93b33;
 	--low-on: #ffffff;
-	--low-row-bg: #fef6f5;
+	/* Low-stock row edge at rest (before hover): the row's only colour then, so full
+	   red, kept thin (2px) to stay calm. */
+	--low-edge-rest: var(--low-solid);
 }
 
 [data-theme='dark'] {
 	color-scheme: dark;
-	--background-color: #1a1a1a;
+	--background-color: #1b1a18;
 	--text-color: #ffffff;
-	--container-bg: #121212;
+	--container-bg: #131210;
 	--add-item-color: #ffd24a;
 	--add-item-on: #000000;
 	--value-color: #ffd24a;
 	--nav-text-color: #ffffff;
-	--nav-text-muted: #b6bac2;
+	--nav-text-muted: #bdbbb8;
 	--nav-avatar-text: #0a0a0a;
+	--nav-avatar-bg: #2b2a28;
+	/* Raised a step above the page (like the tooltip), with a solid quiet edge:
+	   a darker-than-page menu with a see-through white edge looked sunken and haloed. */
+	--nav-menu-bg: #21201e;
+	--nav-menu-border: #31302e;
 	--nav-on-accent: #0a0a0a;
-	--nav-raised: #2a2a2a;
+	--nav-raised: #2b2a28;
 	--link-color: var(--add-item-color);
 	--danger-text: #ffaaa3;
 	--event-add: #5bcf7e;
@@ -298,80 +321,91 @@
 	--location-dry: #ff9a1f;
 	--nav-danger-text: var(--danger-text);
 	--nav-danger-surface: #321f1e;
-	--input-bg: #1d1d1d;
-	--input-border-color: #2c2c2c;
+	--input-bg: #1e1d1b;
+	--input-border-color: #2d2c2a;
 	--icon-color: #ffffff;
 	--icon-hover-color: #ffd700;
-	--input-text: #747474;
-	--input-hover-border-color: #7c7c7c;
-	--placeholder-text: #6d697a;
+	--input-text: #767471;
+	--input-hover-border-color: #7e7c79;
+	--placeholder-text: #72706d;
 	--border-color: #000000;
-	--table-border-color: #2c2c2cdc;
-	--hover-bg-color: #171717;
-	--table-header-bg: #222222;
-	--table-description-bg: #333333;
+	--table-border-color: #2d2c2adc;
+	--hover-bg-color: #181715;
+	--table-header-bg: #232220;
+	--table-description-bg: #343331;
 	--table-header-text: #ffffff;
-	--table-cell-bg: #333333;
+	--table-cell-bg: #343331;
 	--table-cell-text: #ffffff;
 	--border-radius: 8px;
-	--nav-color: #121212;
+	--nav-color: #131210;
 	--nav-border-color: #ffffff1c;
-	--hover-border-color: #3a3a3a;
+	--hover-border-color: #3b3a38;
 	--focus-border-color: #ffffff;
-	--scrollbar-track: #2c2c2c;
-	--scrollbar-thumb: #555;
-	--scrollbar-thumb-hover: #777;
-	--table-row-hover-bg: #2a2a2a;
-	--input-bg: #2c2c2c;
+	--scrollbar-track: #2d2c2a;
+	--scrollbar-thumb: #575552;
+	--scrollbar-thumb-hover: #797774;
+	--table-row-hover-bg: #2b2a28;
+	--input-bg: #2d2c2a;
 	--input-text: #e0e0e0;
-	--input-border: #444444;
+	--input-border: #454442;
 	--nav-logo-color: #ffe260;
 	--nav-logo-hover-color: #ffd000;
 	--nav-text-hover-color: #ffd000;
 	--nav-hover-bg: rgba(255, 255, 255, 0.08);
-	--input-hover-bg: #3a3a3a;
+	--input-hover-bg: #3b3a38;
 	/* Focus outlines/borders track the dark accent (yellow) instead of blue. */
 	--input-focus-border: var(--add-item-color);
 	--nav-drop-down-text-hover-color: #ffd000;
-	--text-color-dimmed: #727272;
+	--text-color-dimmed: #74726f;
 
-	--tooltip-bg: #1f1f23;
+	--tooltip-bg: #21201e;
 	--tooltip-text: #ffffff;
-	--tooltip-border: #3b3b43;
+	--tooltip-border: #393836;
 	--tooltip-shadow: rgba(0, 0, 0, 0.55);
-	--tooltip-elevation: 0 8px 24px rgba(0, 0, 0, 0.55);
+	--tooltip-elevation: 0 4px 12px rgba(0, 0, 0, 0.35);
 	--modal-backdrop: rgba(0, 0, 0, 0.65);
 
 	/* === Tech/industrial design tokens (homepage revamp) === */
 	--tech-accent: #ffe260;
+	--edit-hint-bg: rgba(255, 255, 255, 0.04);
+	/* Calm toolbar trays (location filter, History types) in dark: the pressed segment
+	   is a lighter grey pill with no tint or ring. Light mode leaves these unset and
+	   keeps the accent tint. */
+	--tray-pill-bg: #2f2e2c;
+	--tray-pill-ring: none;
+	--edit-tag-hint-bg: #272624;
+	--edit-pill-bg: #2d2c2a;
+	--edit-pill-text: var(--tech-accent);
 	--tech-accent-rgb: 255, 226, 96;
 	--tech-bg-start: #16171b;
 	--tech-bg-start-rgb: 22, 23, 27;
 	--tech-bg-end: #0c0c0e;
 	--tech-glass-bg: rgba(13, 14, 17, 0.92);
-	--tech-glass-border: #25262c;
+	--tech-glass-border: #282725;
 	--tech-title: #ffffff;
-	--tech-label: #8a8e98;
+	--tech-label: #92908d;
 
 	/* === Inventory observatory homepage ===
 	   Neutral-gray dark surfaces + app gold accent, matching the app's cards
 	   (ItemCardMobile: #343434 borders, gold #ffe260), not a blue-tinted slate. */
 	--observatory-text: #ffffff;
-	--observatory-text-muted: #b0b4ba;
-	--observatory-text-soft: #8a8f97;
+	--observatory-text-muted: #b7b5b2;
+	--observatory-text-soft: #92908d;
 	--observatory-surface: rgba(30, 30, 30, 0.92);
-	--observatory-surface-solid: #1e1e1e;
+	--observatory-surface-solid: #1f1e1c;
 	--observatory-cta-link-surface: #000000;
-	--observatory-surface-soft: #2a2a2a;
-	--observatory-bar: #343434;
-	--observatory-border: #343434;
-	--observatory-border-strong: #4d4d4d;
-	--observatory-shadow: 0 5px 25px rgba(0, 0, 0, 0.5);
-	--nav-dropdown-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+	--observatory-surface-soft: #2b2a28;
+	--observatory-bar: #353432;
+	--observatory-border: #353432;
+	--observatory-border-strong: #4e4d4b;
+	--observatory-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+	/* Dark shadows stay tight, like the tooltip's: a wide blur spreads into a grey smudge
+	   on the dark page. Raised surfaces, not shadows, carry the depth here. */
+	--nav-dropdown-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 	--nav-scrim: rgba(0, 0, 0, 0.55);
-	--nav-panel-shadow: 0 16px 32px rgba(0, 0, 0, 0.5);
+	--nav-panel-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 	--nav-option-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-	--sheet-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
+	--sheet-shadow: 0 -4px 12px rgba(0, 0, 0, 0.35);
 	--observatory-accent: #ffe260;
 	--observatory-accent-hover: #ffd000;
 	--observatory-on-accent: #191500;
@@ -410,11 +444,11 @@
 	   near-zero — the same low floor that still reads as visible lines against
 	   a light background disappears into near-black (see --scene-terrain). */
 	--scene-scroll-fade: 0.7;
-	--theme-toggle-track-bg: rgba(184, 195, 209, 0.14);
+	--theme-toggle-track-bg: rgba(194, 191, 186, 0.14);
 	--theme-toggle-track-bg-active: rgba(255, 226, 96, 0.15);
 	--theme-toggle-track-border-active: rgba(255, 226, 96, 0.34);
 	--theme-toggle-track-border-hover: rgba(255, 226, 96, 0.5);
-	--theme-toggle-thumb-shadow: 0 1px 3px rgba(2, 4, 8, 0.55);
+	--theme-toggle-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 
 	/* Border beam (badge only): bright yellow head fading to nothing. */
 	--home-beam-from: #ffe260;
@@ -437,18 +471,18 @@
 	--tint-pct: 18%;
 	--shade-pct: 80%;
 	--shade-base: #ffffff;
-	--calm-border: #26262b;
-	--calm-head-line: #3b3b43;
+	--calm-border: #282725;
+	--calm-head-line: #393836;
 	--calm-head-shadow: rgba(0, 0, 0, 0.5);
-	--row-flash: #26262c; /* neutral grey: no accent tint in dark */
-	--calm-row-line: #1d1d21;
-	--calm-soft: #1f1f23;
-	--calm-muted: #9a9aa3;
-	--calm-faint: #5c5c66;
+	--row-flash: #292826; /* neutral grey: no accent tint in dark */
+	--calm-row-line: #1f1e1c;
+	--calm-soft: #21201e;
+	--calm-muted: #9f9d9a;
+	--calm-faint: #615f5c;
 	--low-text: #f87171;
 	--low-solid: #dc4a43;
 	--low-on: #ffffff;
-	--low-row-bg: #1c1112;
+	--low-edge-rest: var(--low-solid);
 }
 
 /* While the theme is switching, suppress transitions for one frame. Transitions on
@@ -763,5 +797,171 @@ button:disabled {
 		content: '';
 		display: table;
 		clear: both;
+	}
+}
+
+/* Calm dialog look, shared by every modal, drawer and sheet: title with a muted
+   subtitle, a quiet close button, muted field labels, and two equal-width soft
+   buttons (grey Cancel, tinted main action; red tint for destructive ones). */
+.dlg-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+}
+
+.dlg-titles {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.dlg-title {
+	margin: 0;
+	color: var(--text-color);
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+.dlg-sub {
+	margin: 0;
+	color: var(--calm-muted);
+	font-size: 13px;
+	font-weight: 400;
+	line-height: 1.4;
+}
+
+/* "button." matches the app-wide button:not(.theme-toggle) rule's specificity, and
+   coming later in the file wins, so its padding, 44px min-height and 16px text
+   don't squash the close icon or enlarge the dialog buttons. */
+button.dlg-close {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	min-height: 0;
+	margin: -4px -6px 0 0;
+	padding: 0;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--calm-muted);
+	cursor: pointer;
+	transition:
+		background-color 0.15s ease-out,
+		color 0.15s ease-out;
+}
+
+.dlg-close:hover:not(:disabled) {
+	background: var(--calm-soft);
+	color: var(--text-color);
+}
+
+.dlg-label {
+	color: var(--calm-muted);
+	font-size: 12.5px;
+	font-weight: 500;
+}
+
+.dlg-actions {
+	display: flex;
+	gap: 8px;
+}
+
+button.dlg-btn {
+	display: inline-flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 40px;
+	min-height: 0;
+	padding: 0 14px;
+	border: none;
+	border-radius: 9px;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color 0.15s ease-out,
+		color 0.15s ease-out;
+}
+
+.dlg-btn:focus {
+	outline: none;
+}
+
+.dlg-btn:focus-visible,
+.dlg-close:focus-visible {
+	outline: 2px solid var(--add-item-color);
+	outline-offset: 2px;
+}
+
+.dlg-btn:disabled {
+	cursor: not-allowed;
+}
+
+.dlg-cancel {
+	background: var(--calm-soft);
+	color: var(--text-color);
+}
+
+.dlg-cancel:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--calm-soft) 85%, var(--text-color));
+}
+
+.dlg-primary,
+.dlg-danger {
+	font-weight: 600;
+}
+
+.dlg-primary {
+	background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+	color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
+}
+
+.dlg-primary:hover:not(:disabled) {
+	background: color-mix(
+		in srgb,
+		var(--add-item-color) calc(var(--tint-pct) + 8%),
+		var(--container-bg)
+	);
+}
+
+.dlg-danger {
+	background: color-mix(in srgb, var(--low-text) var(--tint-pct), var(--container-bg));
+	color: color-mix(in srgb, var(--low-text) var(--shade-pct), var(--shade-base));
+}
+
+.dlg-danger:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--low-text) calc(var(--tint-pct) + 8%), var(--container-bg));
+}
+
+.dlg-primary:disabled,
+.dlg-danger:disabled {
+	background: var(--calm-soft);
+	color: var(--calm-faint);
+}
+
+.dlg-cancel:disabled,
+.dlg-close:disabled {
+	opacity: 0.5;
+}
+
+@media (pointer: coarse), (max-width: 48rem) {
+	button.dlg-btn {
+		height: 44px;
+	}
+
+	button.dlg-close {
+		width: 40px;
+		height: 40px;
 	}
 }

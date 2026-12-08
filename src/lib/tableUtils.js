@@ -77,6 +77,18 @@ export function isLowStock(item) {
 }
 
 /**
+ * The item's stock status for the page summaries and their filters. The two
+ * never overlap: an item at 0 is out of stock whether or not it has an alert;
+ * running low means above 0 but at or below its alert.
+ * @param {{ count?: number|string, lowCount?: number|string }} item
+ * @returns {'out' | 'low' | 'in'} 'out' at 0, 'low' when running low, else 'in'
+ */
+export function stockStatus(item) {
+	if ((parseFloat(item?.count) || 0) <= 0) return 'out';
+	return isLowStock(item) ? 'low' : 'in';
+}
+
+/**
  * Map a storage type to an icon name understood by `Icon.svelte`.
  * @param {string} storageType - the item's storage type
  * @returns {string} the icon name (defaults to 'package')

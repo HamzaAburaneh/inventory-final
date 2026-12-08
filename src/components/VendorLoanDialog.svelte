@@ -130,14 +130,30 @@
 	<form onsubmit={submit}>
 		<div class="body">
 			<span class="sheet-handle" aria-hidden="true"></span>
-			<header class="modal-head">
-				<span class="modal-icon" aria-hidden="true"><i class="fas fa-handshake"></i></span>
-				<div class="modal-titles">
-					<h2 id="vendor-loan-title">Record a loan</h2>
-					<p class="subtitle">Product lent to or borrowed from another vendor</p>
+			<header class="dlg-head">
+				<div class="dlg-titles">
+					<h2 id="vendor-loan-title" class="dlg-title">Record a loan</h2>
+					<p class="dlg-sub">Product lent to or borrowed from another vendor</p>
 				</div>
-				<button type="button" class="close" aria-label="Close" disabled={busy} onclick={onclose}>
-					<i class="fas fa-xmark" aria-hidden="true"></i>
+				<button
+					type="button"
+					class="dlg-close"
+					aria-label="Close"
+					disabled={busy}
+					onclick={onclose}
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+						><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"
+						></line></svg
+					>
 				</button>
 			</header>
 
@@ -338,9 +354,15 @@
 			{/if}
 		</div>
 
-		<div class="actions">
-			<button type="button" class="secondary" disabled={busy} onclick={onclose}>Cancel</button>
-			<button class={['primary', busy && 'busy']} type="submit" disabled={busy || !valid}>
+		<div class="dlg-actions actions">
+			<button type="button" class="dlg-btn dlg-cancel" disabled={busy} onclick={onclose}
+				>Cancel</button
+			>
+			<button
+				class={['dlg-btn dlg-primary', busy && 'busy']}
+				type="submit"
+				disabled={busy || !valid}
+			>
 				{busy ? 'Saving…' : 'Save loan'}
 			</button>
 		</div>
@@ -354,8 +376,8 @@
 		padding: 0;
 		color: var(--text-color);
 		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		border-radius: 0.9rem;
+		border: 1px solid var(--calm-border);
+		border-radius: 14px;
 		box-shadow: var(--nav-dropdown-shadow);
 		width: min(30rem, calc(100vw - 2rem));
 		max-height: calc(100dvh - 2rem);
@@ -389,7 +411,6 @@
 		}
 	}
 
-	h2,
 	p {
 		margin: 0;
 	}
@@ -413,7 +434,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-		padding: 1.25rem 1.5rem 1.1rem;
+		padding: 20px 20px 16px;
 	}
 
 	.sheet-handle {
@@ -421,66 +442,6 @@
 	}
 
 	/* Header */
-
-	.modal-head {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-	}
-
-	.modal-icon {
-		display: grid;
-		place-items: center;
-		flex-shrink: 0;
-		width: 2.4rem;
-		height: 2.4rem;
-		border-radius: 0.65rem;
-		font-size: 1rem;
-		color: var(--add-item-color);
-		background: color-mix(in srgb, var(--add-item-color) 16%, transparent);
-	}
-
-	.modal-titles {
-		flex: 1;
-		min-width: 0;
-	}
-
-	h2 {
-		font-size: 1.15rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-
-	.subtitle {
-		margin-top: 0.1rem;
-		color: var(--text-color-dimmed);
-		font-size: 0.82rem;
-		font-weight: 500;
-	}
-
-	.close {
-		display: grid;
-		place-items: center;
-		flex-shrink: 0;
-		align-self: flex-start;
-		width: 2rem;
-		height: 2rem;
-		margin: -0.2rem -0.5rem 0 0;
-		border: 0;
-		border-radius: 0.5rem;
-		color: var(--text-color-dimmed);
-		background: transparent;
-		font-size: 1.05rem;
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out;
-	}
-
-	.close:hover:not(:disabled) {
-		color: var(--text-color);
-		background: var(--soft);
-	}
 
 	/* Direction: green "they'll owe us" or red "we'll owe them", as on the page. */
 
@@ -623,9 +584,9 @@
 
 	label,
 	.label {
-		font-size: 0.78rem;
-		font-weight: 700;
-		color: var(--text-color);
+		font-size: 12.5px;
+		font-weight: 500;
+		color: var(--calm-muted);
 	}
 
 	input {
@@ -812,46 +773,8 @@
 	.actions {
 		position: sticky;
 		bottom: 0;
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-		padding: 0.85rem 1.5rem;
-		border-top: 1px solid var(--table-border-color);
+		padding: 4px 20px 20px;
 		background: var(--container-bg);
-	}
-
-	.actions button {
-		min-height: 2.5rem;
-		padding: 0.5rem 1.1rem;
-		border-radius: var(--border-radius);
-		font: inherit;
-		font-size: 0.9rem;
-		font-weight: 700;
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out,
-			filter 0.15s ease-out;
-	}
-
-	.secondary {
-		color: var(--text-color);
-		background: transparent;
-		border: 1.5px solid var(--table-border-color);
-	}
-
-	.secondary:hover:not(:disabled) {
-		background: var(--soft);
-	}
-
-	.primary {
-		color: var(--add-item-on);
-		background: var(--add-item-color);
-		border: 1.5px solid var(--add-item-color);
-	}
-
-	.primary:hover:not(:disabled) {
-		filter: brightness(1.08);
 	}
 
 	button:disabled,
@@ -861,14 +784,11 @@
 	}
 
 	/* Not ready yet: a quiet grey rather than a faded accent. */
-	.primary:disabled:not(.busy) {
+	.dlg-primary:disabled:not(.busy) {
 		opacity: 1;
-		color: var(--text-color-dimmed);
-		background: var(--soft);
-		border-color: transparent;
 	}
 
-	.primary.busy {
+	.dlg-primary.busy {
 		opacity: 0.75;
 		cursor: progress;
 	}
@@ -882,18 +802,12 @@
 	@media (pointer: coarse) {
 		.direction-card,
 		.location,
-		.actions button,
 		input {
 			min-height: 2.75rem;
 		}
 
-		.tabs button,
-		.close {
+		.tabs button {
 			min-height: 2.5rem;
-		}
-
-		.close {
-			width: 2.5rem;
 		}
 	}
 
@@ -911,7 +825,7 @@
 			max-height: calc(100dvh - 1.5rem);
 			margin: auto 0 0;
 			border-bottom: 0;
-			border-radius: 1rem 1rem 0 0;
+			border-radius: 16px 16px 0 0;
 			animation-name: sheet-rise;
 		}
 
@@ -925,7 +839,7 @@
 		}
 
 		.actions {
-			padding-bottom: calc(0.85rem + env(safe-area-inset-bottom));
+			padding-bottom: calc(20px + env(safe-area-inset-bottom));
 		}
 	}
 

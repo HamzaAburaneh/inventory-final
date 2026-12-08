@@ -117,7 +117,7 @@
 				<h2 id="item-sheet-title">{shown.name}</h2>
 				<p class={['status', { 'is-low': low }]}>{status}</p>
 			</div>
-			<button type="button" class="close-btn" aria-label="Close" onclick={() => close()}>
+			<button type="button" class="dlg-close close-btn" aria-label="Close" onclick={() => close()}>
 				<svg
 					viewBox="0 0 24 24"
 					fill="none"
@@ -159,7 +159,7 @@
 			{/each}
 		</div>
 
-		<button type="button" class="delete-btn" onclick={remove}>
+		<button type="button" class="dlg-btn dlg-danger delete-btn" onclick={remove}>
 			<svg
 				viewBox="0 0 24 24"
 				fill="none"
@@ -274,9 +274,8 @@
 	.sheet-title h2 {
 		margin: 0;
 		overflow: hidden;
-		font-size: 18px;
+		font-size: 16px;
 		font-weight: 600;
-		letter-spacing: -0.01em;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -294,12 +293,7 @@
 		justify-content: center;
 		width: 40px;
 		height: 40px;
-		min-height: 0;
-		padding: 0;
-		border: none;
-		border-radius: 10px;
-		background: var(--calm-soft);
-		color: var(--calm-muted);
+		margin: 0 -6px 0 0;
 	}
 
 	.close-btn svg {
@@ -414,28 +408,13 @@
 	}
 
 	.delete-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
+		flex: none;
 		height: 44px;
-		min-height: 44px;
-		padding: 0;
-		border: none;
-		border-radius: 10px;
-		background: transparent;
-		color: var(--low-text);
-		font-size: 14px;
-		font-weight: 500;
 	}
 
 	.delete-btn svg {
 		width: 16px;
 		height: 16px;
-	}
-
-	.delete-btn:active {
-		background: color-mix(in srgb, var(--low-solid) 8%, var(--container-bg));
 	}
 
 	.is-low {

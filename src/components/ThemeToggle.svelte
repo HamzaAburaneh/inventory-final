@@ -16,7 +16,10 @@
 	function focusWithoutScroll(event) {
 		pointerScrollY = window.scrollY;
 		event.preventDefault();
-		event.currentTarget.focus({ preventScroll: true });
+		// Focusing from code after preventDefault reads as keyboard focus to the
+		// browser, which then draws the :focus-visible ring after a click.
+		// focusVisible: false keeps the ring for keyboard use only.
+		event.currentTarget.focus({ preventScroll: true, focusVisible: false });
 	}
 
 	$effect(() => {

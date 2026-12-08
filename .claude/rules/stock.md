@@ -25,8 +25,11 @@ An item with no stock anywhere displays and filters under its starting location.
 Under a location filter sorted by Name (the default), Manage Items lists items with stock in
 that location first; any other column sort wins outright (`sortForDisplay` in `items.js`).
 On phones, Manage Items shows compact rows that open an item sheet (count is read-only
-there), with a sort menu that adds "Running low first" (`lowFirst`). The summary's
-"running low" link (and the phone's low button) filters to low-stock items.
+there), with a sort menu that adds "Running low first" (`lowFirst`). Manage Items and
+Adjust Stock summaries count the same way (`stockStatus` in `tableUtils.js`): "running low"
+is above 0 but at or below the item's alert, "out of stock" is 0 (alert or not), and the two
+never overlap. Each link (and the Items phone low button, for running low) filters to those
+items. Low-stock row styling still uses `isLowStock`, which includes items at 0 with an alert.
 Adjust Stock shows a location line only when it holds stock, was changed or opened this
 visit, or is the starting location of an empty item; another allowed location opens through
 its "+ Location" link or receives stock by Transfer. A single-item reset confirms inline on

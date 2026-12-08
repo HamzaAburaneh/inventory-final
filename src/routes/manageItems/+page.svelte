@@ -19,13 +19,15 @@
 	import { numericInput } from '../../lib/numericInput.js';
 	import { smoothResize } from '../../lib/resizeMotion.js';
 	import { closeOnBackdrop } from '../../lib/dialogBackdrop.js';
-	import { isLowStock } from '../../lib/tableUtils.js';
+	import { stockStatus } from '../../lib/tableUtils.js';
+	import { tooltip } from '../../lib/tooltip.svelte.js';
 	import { onMount } from 'svelte';
 
 	let currentSortColumn = $state('name');
 	let locationFilter = $state('all');
 	// "Running low" filter: the summary's link and the phone's low button toggle it.
-	let lowOnly = $state(false);
+	// Summary filter: 'all', or only the items running low ('low') or out of stock ('out').
+	let statusFilter = $state('all');
 	let sortMenuOpen = $state(false);
 	let sortMenuEl = $state();
 
@@ -44,13 +46,20 @@
 	let showEditModal = $state(false);
 	let editData = $state({ id: null, field: '', value: '', title: '' });
 
-	// Field label shown above the input in the edit modal.
+	// Field label shown above the input in the edit modal, and the modal's title.
 	const fieldLabels = {
-		name: 'Item Name',
+		name: 'Name',
 		count: 'Count',
-		lowCount: 'Low Alert',
-		cost: 'Unit Cost ($)',
+		lowCount: 'Low alert',
+		cost: 'Unit cost ($)',
 		booths: 'Booths'
+	};
+	const fieldTitles = {
+		name: 'Edit name',
+		count: 'Edit count',
+		lowCount: 'Edit low alert',
+		cost: 'Edit unit cost',
+		booths: 'Edit booths'
 	};
 
 	// Fields that take a plain number: letters never reach the box, and phones show
@@ -67,6 +76,9 @@
 	const search = createSearchState();
 
 	const items = $derived($itemStore);
+	const editItemName = $derived(
+		showEditModal ? (items.find((item) => item.id === editData.id)?.name ?? '') : ''
+	);
 	const boothsById = $derived(Object.fromEntries(booths.map((b) => [b.id, b])));
 	const searchTermValue = $derived(search.term);
 	const reduceMotion = $derived(prefersReducedMotion.current);
@@ -99,7 +111,11 @@
 				matchesStockLocation(item, locationFilter)
 		)
 	);
-	const filteredItemsList = $derived(lowOnly ? searchedItems.filter(isLowStock) : searchedItems);
+	const filteredItemsList = $derived(
+		statusFilter === 'all'
+			? searchedItems
+			: searchedItems.filter((item) => stockStatus(item) === statusFilter)
+	);
 
 	const totalInventoryValue = $derived(
 		filteredItemsList.reduce((total, item) => {
@@ -109,9 +125,17 @@
 		}, 0)
 	);
 
-	// Page summary: "{N} items · {value} in stock · {L} running low".
-	const isFiltered = $derived(searchTermValue !== '' || locationFilter !== 'all' || lowOnly);
-	const lowItemsCount = $derived(searchedItems.filter(isLowStock).length);
+	// Page summary: "{N} items · {value} in stock · {L} running low · {O} out of stock",
+	// counted the same way as on Adjust stock (stockStatus).
+	const isFiltered = $derived(
+		searchTermValue !== '' || locationFilter !== 'all' || statusFilter !== 'all'
+	);
+	const lowItemsCount = $derived(
+		searchedItems.filter((item) => stockStatus(item) === 'low').length
+	);
+	const outItemsCount = $derived(
+		searchedItems.filter((item) => stockStatus(item) === 'out').length
+	);
 	const itemWord = (n) => (n === 1 ? 'item' : 'items');
 	const countSummary = $derived(
 		isFiltered
@@ -267,7 +291,7 @@
 			id,
 			field,
 			value: oldValue != null ? oldValue.toString() : '',
-			title: `Edit ${String(field).charAt(0).toUpperCase() + String(field).slice(1)}`
+			title: fieldTitles[field] ?? 'Edit item'
 		};
 
 		// Handle booths field - keep as array for checkbox editing
@@ -279,7 +303,7 @@
 			} else {
 				editData.value = [];
 			}
-			editData.title = 'Edit Booths';
+			editData.title = fieldTitles.booths;
 		}
 
 		showEditModal = true;
@@ -349,8 +373,8 @@
 		search.clear();
 	};
 
-	function toggleLowOnly() {
-		lowOnly = !lowOnly;
+	function toggleStatusFilter(status) {
+		statusFilter = statusFilter === status ? 'all' : status;
 		paginationStore.setCurrentPage(1);
 	}
 
@@ -396,6 +420,32 @@
 	};
 </script>
 
+{#snippet addButton(/** @type {string} */ placement)}
+	<!-- Whichever copy opened the drawer gets focus back when it closes. -->
+	<button
+		type="button"
+		class={['add-btn', placement]}
+		aria-haspopup="dialog"
+		onclick={(event) => {
+			addButtonEl = event.currentTarget;
+			openDrawer();
+		}}
+	>
+		<svg
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2.25"
+			stroke-linecap="round"
+			aria-hidden="true"
+		>
+			<line x1="12" y1="5" x2="12" y2="19"></line>
+			<line x1="5" y1="12" x2="19" y2="12"></line>
+		</svg>
+		Add item
+	</button>
+{/snippet}
+
 {#if itemsLoaded}
 	<div class="page-container">
 		<StockQueuePanel />
@@ -411,34 +461,42 @@
 					<span
 						><span class="summary-value">{formatCurrency(totalInventoryValue)}</span> in stock</span
 					>
-					{#if lowItemsCount > 0 || lowOnly}
+					{#if lowItemsCount > 0 || statusFilter === 'low'}
 						<span class="sep" aria-hidden="true">·</span>
-						<button type="button" class="low-link" aria-pressed={lowOnly} onclick={toggleLowOnly}>
-							{lowOnly ? `Showing ${lowItemsCount} running low` : `${lowItemsCount} running low`}
+						<button
+							type="button"
+							class="low-link"
+							aria-pressed={statusFilter === 'low'}
+							{@attach tooltip(
+								statusFilter === 'low' ? 'Show all items' : 'Show only items running low'
+							)}
+							onclick={() => toggleStatusFilter('low')}
+						>
+							{statusFilter === 'low'
+								? `Showing ${lowItemsCount} running low`
+								: `${lowItemsCount} running low`}
+						</button>
+					{/if}
+					{#if outItemsCount > 0 || statusFilter === 'out'}
+						<span class="sep" aria-hidden="true">·</span>
+						<button
+							type="button"
+							class="low-link"
+							aria-pressed={statusFilter === 'out'}
+							{@attach tooltip(
+								statusFilter === 'out' ? 'Show all items' : 'Show only items out of stock'
+							)}
+							onclick={() => toggleStatusFilter('out')}
+						>
+							{statusFilter === 'out'
+								? `Showing ${outItemsCount} out of stock`
+								: `${outItemsCount} out of stock`}
 						</button>
 					{/if}
 				</p>
 			</div>
-			<button
-				type="button"
-				class="add-btn"
-				aria-haspopup="dialog"
-				bind:this={addButtonEl}
-				onclick={openDrawer}
-			>
-				<svg
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2.25"
-					stroke-linecap="round"
-					aria-hidden="true"
-				>
-					<line x1="12" y1="5" x2="12" y2="19"></line>
-					<line x1="5" y1="12" x2="19" y2="12"></line>
-				</svg>
-				Add item
-			</button>
+			<!-- Phones keep Add item here; from tablet up it sits at the end of the toolbar. -->
+			{@render addButton('add-btn--head')}
 		</header>
 
 		<div class="toolbar" in:fade|global={pageFade}>
@@ -454,15 +512,15 @@
 				</div>
 				<!-- Phones only: the running-low filter and the sort menu, beside search. -->
 				<div class="phone-tools">
-					{#if lowItemsCount > 0 || lowOnly}
+					{#if lowItemsCount > 0 || statusFilter === 'low'}
 						<button
 							type="button"
 							class="low-btn"
-							aria-pressed={lowOnly}
-							aria-label={lowOnly
+							aria-pressed={statusFilter === 'low'}
+							aria-label={statusFilter === 'low'
 								? 'Showing running low only. Show all'
 								: `Show only the ${lowItemsCount} running low`}
-							onclick={toggleLowOnly}
+							onclick={() => toggleStatusFilter('low')}
 						>
 							<svg viewBox="0 0 24 24" aria-hidden="true">
 								<path
@@ -553,6 +611,7 @@
 					paginationStore.setCurrentPage(1);
 				}}
 			/>
+			{@render addButton('add-btn--toolbar')}
 		</div>
 
 		<section
@@ -568,7 +627,7 @@
 				{sortBy}
 				{currentSortColumn}
 				{sortAscending}
-				viewKey={`${locationFilter}:${lowOnly}:${$currentPage}:${$itemsPerPage}:${searchTermValue}`}
+				viewKey={`${locationFilter}:${statusFilter}:${$currentPage}:${$itemsPerPage}:${searchTermValue}`}
 				emptyText={isFiltered ? 'No items match.' : 'No items yet.'}
 			/>
 			<div class="pagination-row">
@@ -589,9 +648,11 @@
 		onclose={() => addButtonEl?.focus()}
 	>
 		<div class="drawer-head">
-			<h2 id="new-item-title">New item</h2>
-			<button type="button" class="drawer-close" aria-label="Close" onclick={closeDrawer}>
+			<h2 id="new-item-title" class="dlg-title">New item</h2>
+			<button type="button" class="dlg-close" aria-label="Close" onclick={closeDrawer}>
 				<svg
+					width="16"
+					height="16"
 					viewBox="0 0 24 24"
 					fill="none"
 					stroke="currentColor"
@@ -612,40 +673,6 @@
 	<TableSkeleton variant="items" />
 {/if}
 
-{#snippet fieldIcon(field)}
-	{#if field === 'name'}
-		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-			<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"
-			></path>
-			<line x1="7" y1="7" x2="7.01" y2="7"></line>
-		</svg>
-	{:else if field === 'count'}
-		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-			<polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-			<polyline points="2 17 12 22 22 17"></polyline>
-			<polyline points="2 12 12 17 22 12"></polyline>
-		</svg>
-	{:else if field === 'lowCount'}
-		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-			<path
-				d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
-			></path>
-			<line x1="12" y1="9" x2="12" y2="13"></line>
-			<line x1="12" y1="17" x2="12.01" y2="17"></line>
-		</svg>
-	{:else if field === 'cost'}
-		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-			<line x1="12" y1="1" x2="12" y2="23"></line>
-			<path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-		</svg>
-	{:else}
-		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-			<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-			<circle cx="12" cy="10" r="3"></circle>
-		</svg>
-	{/if}
-{/snippet}
-
 {#if showEditModal}
 	<div
 		class="modal-backdrop"
@@ -665,12 +692,28 @@
 			onsubmit={confirmEdit}
 			{@attach smoothResize({ content: '.modal-body' })}
 		>
-			<div class="modal-head">
-				<span class="modal-icon" aria-hidden="true">{@render fieldIcon(editData.field)}</span>
-				<h3>{editData.title}</h3>
+			<div class="dlg-head">
+				<div class="dlg-titles">
+					<h3 class="dlg-title">{editData.title}</h3>
+					{#if editItemName}<p class="dlg-sub">{editItemName}</p>{/if}
+				</div>
+				<button type="button" class="dlg-close" aria-label="Close" onclick={closeEditModal}>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+						><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"
+						></line></svg
+					>
+				</button>
 			</div>
 			<div class="modal-body">
-				<span class="modal-label">{fieldLabels[editData.field] ?? 'Value'}</span>
+				<span class="dlg-label modal-label">{fieldLabels[editData.field] ?? 'Value'}</span>
 				{#if editData.field === 'booths'}
 					<div class="booths-container">
 						{#each booths as booth (booth.id)}
@@ -712,9 +755,9 @@
 					/>
 				{/if}
 			</div>
-			<div class="modal-buttons">
-				<button type="button" class="cancel-btn" onclick={closeEditModal}> Cancel </button>
-				<button type="submit" class="confirm-btn"> Confirm </button>
+			<div class="dlg-actions modal-buttons">
+				<button type="button" class="dlg-btn dlg-cancel" onclick={closeEditModal}>Cancel</button>
+				<button type="submit" class="dlg-btn dlg-primary">Save</button>
 			</div>
 		</form>
 	</div>
@@ -733,7 +776,7 @@
 		background: var(--background-color);
 	}
 
-	/* Header: title + summary on the left, primary action on the right. */
+	/* Header: title + summary (and Add item on phones). */
 	.page-head {
 		display: flex;
 		flex-wrap: wrap;
@@ -792,6 +835,7 @@
 		border-radius: 2px;
 	}
 
+	/* Soft accent tint, like the dialogs' primary button, at the toolbar's height. */
 	.add-btn {
 		display: inline-flex;
 		align-items: center;
@@ -801,8 +845,8 @@
 		padding: 0 16px 0 14px;
 		border: none;
 		border-radius: 10px;
-		background: var(--add-item-color);
-		color: var(--add-item-on);
+		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
 		font: inherit;
 		font-size: 14px;
 		font-weight: 500;
@@ -813,13 +857,22 @@
 			transform 0.12s ease-out;
 	}
 
+	/* From tablet up the toolbar copy shows, right after the location filter. */
+	.add-btn--head {
+		display: none;
+	}
+
 	.add-btn svg {
 		width: 16px;
 		height: 16px;
 	}
 
 	.add-btn:hover {
-		background: color-mix(in srgb, var(--add-item-color) 88%, var(--shade-base));
+		background: color-mix(
+			in srgb,
+			var(--add-item-color) calc(var(--tint-pct) + 8%),
+			var(--container-bg)
+		);
 	}
 
 	.add-btn:active {
@@ -835,7 +888,7 @@
 		outline-offset: 2px;
 	}
 
-	/* Toolbar: search + location filter. */
+	/* Toolbar: search, location filter and Add item. */
 	.toolbar {
 		display: flex;
 		flex-wrap: wrap;
@@ -995,53 +1048,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
-		padding: 16px 16px 16px 24px;
-		border-bottom: 1px solid var(--calm-border);
-	}
-
-	.drawer-head h2 {
-		margin: 0;
-		font-size: 18px;
-		font-weight: 600;
-		letter-spacing: -0.01em;
-		color: var(--text-color);
-	}
-
-	.drawer-close {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 36px;
-		height: 36px;
-		min-height: 0;
-		padding: 0;
-		border: none;
-		border-radius: 8px;
-		background: transparent;
-		color: var(--calm-muted);
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out;
-	}
-
-	.drawer-close svg {
-		width: 18px;
-		height: 18px;
-	}
-
-	.drawer-close:hover {
-		background: var(--calm-soft);
-		color: var(--text-color);
-	}
-
-	.drawer-close:focus {
-		outline: none;
-	}
-
-	.drawer-close:focus-visible {
-		outline: 2px solid var(--add-item-color);
-		outline-offset: 1px;
+		padding: 20px 20px 16px 24px;
+		border-bottom: 1px solid var(--calm-row-line);
 	}
 
 	.drawer-body {
@@ -1088,6 +1096,14 @@
 
 		.toolbar {
 			display: contents;
+		}
+
+		.add-btn--head {
+			display: inline-flex;
+		}
+
+		.add-btn--toolbar {
+			display: none;
 		}
 
 		.toolbar-main {
@@ -1239,24 +1255,11 @@
 		}
 	}
 
+	/* Booth choices in the edit modal: soft pills, tinted when chosen. */
 	.booths-container {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-		gap: 0.5rem;
-	}
-
-	@media (max-width: 640px) {
-		.booths-container {
-			grid-template-columns: repeat(2, 1fr);
-			gap: 0.5rem;
-		}
-	}
-
-	@media (max-width: 480px) {
-		.booths-container {
-			grid-template-columns: 1fr;
-			gap: 0.5rem;
-		}
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 
 	.booth-option {
@@ -1270,121 +1273,73 @@
 		pointer-events: none;
 	}
 
-	/* Booths are plain grey labels: selection uses the text colour, not the booth's own. */
 	.booth-card {
-		--booth-color: var(--text-color);
-		position: relative;
-		display: flex;
+		display: inline-flex;
 		align-items: center;
-		padding: 0.75rem;
-		background: var(--input-bg);
-		border: 2px solid var(--input-border-color);
-		border-radius: var(--border-radius);
+		gap: 6px;
+		height: 34px;
+		padding: 0 14px;
+		box-sizing: border-box;
+		border: 1px solid var(--calm-head-line);
+		border-radius: 999px;
+		background: var(--container-bg);
+		color: var(--text-color);
 		transition:
 			background-color 0.15s ease-out,
-			border-color 0.15s ease-out;
-		min-height: 50px;
-		overflow: hidden;
-		width: 100%;
-		box-sizing: border-box;
-	}
-
-	@media (max-width: 640px) {
-		.booth-card {
-			padding: 0.5rem;
-			min-height: 45px;
-		}
+			border-color 0.15s ease-out,
+			color 0.15s ease-out;
 	}
 
 	.booth-card:hover {
-		border-color: var(--input-hover-border-color);
-		background: var(--input-hover-bg);
+		background: var(--calm-soft);
 	}
 
 	.booth-name {
-		flex: 1;
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: var(--text-color);
-		margin-left: 0.5rem;
+		max-width: 12rem;
+		font-size: 13.5px;
+		font-weight: 500;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		min-width: 0;
-	}
-
-	@media (max-width: 640px) {
-		.booth-name {
-			font-size: 0.8rem;
-			margin-left: 0.4rem;
-		}
-	}
-
-	@media (max-width: 480px) {
-		.booth-name {
-			font-size: 0.85rem;
-			margin-left: 0.5rem;
-		}
 	}
 
 	.checkmark {
-		opacity: 0;
-		color: var(--booth-color);
-		transition: opacity 0.15s ease-out;
+		display: none;
 		flex-shrink: 0;
-		margin-left: 0.25rem;
 	}
 
 	.checkmark svg {
-		width: 14px;
-		height: 14px;
-	}
-
-	@media (max-width: 640px) {
-		.checkmark svg {
-			width: 12px;
-			height: 12px;
-		}
+		display: block;
+		width: 13px;
+		height: 13px;
 	}
 
 	.booth-checkbox:checked + .booth-card {
-		border-color: var(--booth-color);
-		background: color-mix(in srgb, var(--booth-color) 10%, var(--input-bg));
+		border-color: transparent;
+		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
 	}
 
 	.booth-checkbox:checked + .booth-card .checkmark {
-		opacity: 1;
+		display: inline-flex;
 	}
 
-	.booth-checkbox:checked + .booth-card .booth-name {
-		color: var(--booth-color);
+	.booth-checkbox:focus-visible + .booth-card {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 2px;
 	}
 
-	@media (prefers-color-scheme: dark) {
+	@media (pointer: coarse), (max-width: 48rem) {
 		.booth-card {
-			background: var(--container-bg);
-			border-color: var(--table-border-color);
-		}
-
-		.booth-card:hover {
-			background: var(--hover-bg-color);
-			border-color: var(--input-hover-border-color);
-		}
-
-		.booth-checkbox:checked + .booth-card {
-			background: color-mix(in srgb, var(--booth-color) 15%, var(--container-bg));
-			border-color: var(--booth-color);
+			height: 40px;
 		}
 	}
 
 	/* Edit modal */
 	.modal-backdrop {
 		position: fixed;
-		top: 0;
-		left: 0;
-		width: 100%;
-		height: 100%;
-		background-color: rgba(0, 0, 0, 0.55);
+		inset: 0;
+		background-color: var(--modal-backdrop);
 		z-index: 9999;
 	}
 
@@ -1399,69 +1354,34 @@
 	.edit-modal {
 		display: flex;
 		flex-direction: column;
+		gap: 16px;
+		box-sizing: border-box;
+		width: min(380px, calc(100vw - 2rem));
+		padding: 20px;
 		background-color: var(--container-bg);
-		border-radius: 0.75rem;
-		padding: 1.5rem;
-		max-width: min(24rem, calc(100vw - 2rem));
-		width: 320px;
-		box-shadow: 0 0.625rem 1.875rem rgba(0, 0, 0, 0.4);
-		border: 1px solid var(--table-border-color);
+		border: 1px solid var(--calm-border);
+		border-radius: 14px;
+		box-shadow: var(--nav-dropdown-shadow);
 		position: relative;
 		z-index: 10001;
 	}
 
-	/* Icon header (field-specific glyph + title). */
-	.modal-head {
-		display: flex;
-		align-items: center;
-		gap: 0.65rem;
-		margin-bottom: 1.1rem;
-	}
-
-	.modal-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		flex-shrink: 0;
-		width: 2rem;
-		height: 2rem;
-		border-radius: 0.5rem;
-		background: color-mix(in srgb, var(--add-item-color) 18%, transparent);
-		color: var(--add-item-color);
-	}
-
-	.modal-icon svg {
-		width: 1.1rem;
-		height: 1.1rem;
-	}
-
-	.edit-modal h3 {
-		margin: 0;
-		color: var(--text-color);
-		font-size: 1.15rem;
-		font-weight: 700;
-	}
-
 	.modal-body {
-		margin-bottom: 1.25rem;
-	}
-
-	.modal-label {
-		display: block;
-		margin-bottom: 0.45rem;
-		font-size: 0.78rem;
-		font-weight: 600;
-		color: var(--text-color);
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
 	}
 
 	.edit-input {
 		width: 100%;
-		padding: 0.6rem 0.85rem;
-		border: 1.5px solid var(--input-border-color);
-		border-radius: var(--border-radius);
+		height: 40px;
+		box-sizing: border-box;
+		padding: 0 12px;
+		border: 1px solid var(--calm-head-line);
+		border-radius: 8px;
 		background-color: var(--input-bg);
 		color: var(--input-text);
-		font-size: 0.95rem;
+		font-size: 14.5px;
 	}
 
 	.edit-input:focus {
@@ -1471,8 +1391,7 @@
 	}
 
 	.modal-buttons {
-		display: flex;
-		gap: 0.75rem;
+		margin-top: 4px;
 	}
 
 	/* While the modal eases to a new height (smoothResize), e.g. when the booth list
@@ -1480,64 +1399,17 @@
 	   shadow paints over the bottom padding so nothing shows beneath them. */
 	.edit-modal:global([data-resizing]) .modal-buttons {
 		position: sticky;
-		bottom: 1.5rem;
+		bottom: 20px;
 		z-index: 1;
 		margin-top: auto;
 		background: var(--container-bg);
-		box-shadow: 0 1.5rem 0 var(--container-bg);
+		box-shadow: 0 20px 0 var(--container-bg);
 	}
 
-	.modal-buttons button {
-		flex: 1;
-		padding: 0.6rem 1rem;
-		border: none;
-		border-radius: 8px;
-		font-size: 0.9rem;
-		font-weight: 600;
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out,
-			transform 0.12s ease-out;
-	}
-
-	.modal-buttons button:active {
-		transform: scale(0.97);
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.modal-buttons button:active {
-			transform: none;
+	@media (pointer: coarse), (max-width: 48rem) {
+		.edit-input {
+			height: 44px;
+			font-size: 16px;
 		}
-	}
-
-	.modal-buttons button:focus {
-		outline: none;
-	}
-
-	.modal-buttons button:focus-visible {
-		outline: 2px solid var(--add-item-color);
-		outline-offset: 2px;
-	}
-
-	/* Outline cancel + soft-tint confirm that fills solid on hover (matches the Add
-	   button and ConfirmModal conventions). */
-	.cancel-btn {
-		background: var(--table-border-color);
-		color: var(--text-color);
-	}
-
-	.cancel-btn:hover {
-		background: color-mix(in srgb, var(--table-border-color) 80%, var(--text-color));
-	}
-
-	.confirm-btn {
-		background: color-mix(in srgb, var(--add-item-color) 18%, transparent);
-		color: var(--add-item-color);
-	}
-
-	.confirm-btn:hover {
-		background: var(--add-item-color);
-		color: var(--add-item-on);
 	}
 </style>

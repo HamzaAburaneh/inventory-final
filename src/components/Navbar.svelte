@@ -6,10 +6,11 @@
 	import { themeStore } from '../stores/themes.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { fade, fly, slide } from 'svelte/transition';
+	import { fade, fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slidingIndicator } from '../lib/slidingIndicator.js';
+	import { tick } from 'svelte';
 
 	// `user` is the user to render the navbar for. The layout passes the SSR hint
 	// during the brief window before Firebase confirms the session, then the real
@@ -42,7 +43,6 @@
 	// Menus drop in toward the bar; reduced motion shows them at once.
 	const motion = $derived(prefersReducedMotion.current ? 0 : 1);
 	const panelDrop = $derived({ y: -6, duration: 180 * motion, easing: cubicOut });
-	const menuSlide = $derived({ duration: 160 * motion, easing: cubicOut });
 	const scrimFade = $derived({ duration: 180 * motion });
 
 	// The menu's Light/Dark switch. The desktop ThemeToggle stays mounted and
@@ -102,11 +102,17 @@
 		isDropdownOpen = false;
 	}
 
-	// Close on Escape from anywhere in the menu and return focus to the avatar.
-	function handleMenuKeydown(event) {
+	// From the avatar, ArrowDown opens the menu on its first item (a click or Enter
+	// goes straight to Profile). Escape anywhere in it closes it and returns focus.
+	async function handleMenuKeydown(event) {
 		if (event.key === 'Escape' && isDropdownOpen) {
 			closeDropdown();
 			profileBtnNode?.focus();
+		} else if (event.key === 'ArrowDown' && event.target === profileBtnNode) {
+			event.preventDefault();
+			openDropdown();
+			await tick();
+			dropdownNode?.querySelector('[role="menuitem"]')?.focus();
 		}
 	}
 
@@ -318,48 +324,56 @@
 					onmouseleave={handleMouseLeave}
 					onkeydown={handleMenuKeydown}
 				>
-					<button
+					<!-- A click goes straight to Profile; hovering (or ArrowDown) opens the menu. -->
+					<a
+						href={resolve('/profile')}
 						class="profile-btn"
 						bind:this={profileBtnNode}
-						onclick={openDropdown}
-						aria-expanded={isDropdownOpen}
-						aria-haspopup="menu"
-						aria-label="User menu"
+						onclick={closeDropdown}
+						aria-current={currentPath === '/profile' ? 'page' : undefined}
+						aria-label="Profile"
 					>
 						<span class="avatar" aria-hidden="true">{userInitials}</span>
-					</button>
+					</a>
 
 					{#if isDropdownOpen}
 						<div
 							class="dropdown"
 							role="presentation"
-							transition:slide={menuSlide}
+							transition:fly={panelDrop}
 							bind:this={dropdownNode}
 							onmouseenter={handleMouseEnter}
 							onmouseleave={handleMouseLeave}
 						>
-							<div class="drop-header">
-								<span class="drop-avatar" aria-hidden="true">{userInitials}</span>
-								<div class="drop-id">
-									<p class="drop-name">{user.displayName || 'Account'}</p>
-									<p class="drop-email">{user.email ?? ''}</p>
-								</div>
-							</div>
-
-							<div class="drop-divider"></div>
-
+							<!-- Your own card is the Profile link; Sign out sits quietly below. -->
 							<ul class="drop-list" role="menu" aria-label="User menu">
 								<li role="none">
 									<a
 										href={resolve('/profile')}
-										class="drop-item"
+										class="drop-item drop-me"
 										role="menuitem"
 										onclick={handleProfileClick}
 									>
-										{@render navIcon('profile', 13)}
-										Profile
+										<span class="drop-avatar" aria-hidden="true">{userInitials}</span>
+										<span class="drop-id">
+											<span class="drop-name">{user.displayName || 'Account'}</span>
+											<span class="drop-email">{user.email ?? ''}</span>
+										</span>
+										<svg
+											class="drop-chevron"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											aria-hidden="true"
+										>
+											<polyline points="9 6 15 12 9 18"></polyline>
+										</svg>
 									</a>
 								</li>
+								<li role="none" class="drop-divider" aria-hidden="true"></li>
 								<li role="none">
 									<button class="drop-item drop-signout" role="menuitem" onclick={handleLogout}>
 										{@render navIcon('signout', 13)}
@@ -684,6 +698,17 @@
 		position: relative;
 	}
 
+	/* While the menu is open, an invisible bridge spans the gap down to it, so
+	   moving the pointer from the avatar to the menu doesn't leave the hover area. */
+	.profile-wrap:has(.dropdown)::after {
+		content: '';
+		position: absolute;
+		top: 100%;
+		right: 0;
+		width: 220px;
+		height: 22px;
+	}
+
 	.profile-btn {
 		display: flex;
 		align-items: center;
@@ -697,12 +722,15 @@
 		cursor: pointer;
 		outline: none;
 		-webkit-tap-highlight-color: transparent;
-		transition: opacity 0.15s ease-out;
 	}
 
-	/* Calm: colour-only hover, no scale pop. */
-	.profile-btn:hover {
-		opacity: 0.85;
+	/* Calm: grey at rest; hover (and the open menu) take the current-page tint. */
+	.profile-btn:hover .avatar,
+	.profile-btn[aria-current='page'] .avatar,
+	.profile-wrap:has(.dropdown) .avatar,
+	.mob-bar-avatar:hover .avatar {
+		background: var(--nb-current-bg);
+		color: var(--nb-current-text);
 	}
 
 	/* No ring on click — keyboard focus only, and it's a soft accent halo */
@@ -717,7 +745,7 @@
 			0 0 0 4px rgba(var(--nb-accent-rgb), 0.55);
 	}
 
-	/* Avatar — solid pill, no outer ring */
+	/* Avatar — quiet grey circle, no outer ring */
 	.avatar {
 		display: flex;
 		align-items: center;
@@ -725,8 +753,11 @@
 		width: 32px;
 		height: 32px;
 		border-radius: 50%;
-		background: var(--nb-accent);
-		color: var(--nb-avatar-fg);
+		background: var(--nav-avatar-bg);
+		color: var(--nb-text);
+		transition:
+			background-color 0.15s ease-out,
+			color 0.15s ease-out;
 		font-size: 12px;
 		font-weight: 600;
 		line-height: 1;
@@ -734,9 +765,11 @@
 	}
 
 	/* ── Dropdown ──────────────────────────────── */
+	/* Drops just below the bar's bottom edge (the avatar sits 14px above it),
+	   rather than clipping the bar's border. */
 	.dropdown {
 		position: absolute;
-		top: calc(100% + 10px);
+		top: calc(100% + 22px);
 		right: 0;
 		min-width: 220px;
 		border-radius: 14px;
@@ -744,17 +777,15 @@
 		margin: 0;
 		overflow: hidden;
 		z-index: 100;
-		background: var(--nb-surface);
-		border: 1px solid var(--nb-border);
+		background: var(--nav-menu-bg);
+		border: 1px solid var(--nav-menu-border);
 		box-shadow: var(--nb-dropdown-shadow);
 	}
 
-	/* Account header — name + email, like Linear / Notion */
-	.drop-header {
-		display: flex;
-		align-items: center;
+	/* Your card: avatar, name and email in one row that opens Profile. */
+	.drop-item.drop-me {
 		gap: 10px;
-		padding: 8px 10px 10px;
+		padding: 8px;
 	}
 
 	.drop-avatar {
@@ -764,21 +795,22 @@
 		width: 34px;
 		height: 34px;
 		border-radius: 50%;
-		background: var(--nb-accent);
-		color: var(--nb-avatar-fg);
-		font-size: 0.7rem;
-		font-weight: 700;
-		letter-spacing: 0.04em;
+		background: var(--nav-avatar-bg);
+		color: var(--nb-text);
+		font-size: 12px;
+		font-weight: 600;
 		flex-shrink: 0;
 		user-select: none;
 	}
 
 	.drop-id {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
 		min-width: 0;
 	}
 
 	.drop-name {
-		margin: 0;
 		font-size: 0.8125rem;
 		font-weight: 600;
 		color: var(--nb-text);
@@ -788,18 +820,25 @@
 	}
 
 	.drop-email {
-		margin: 0;
 		font-size: 0.75rem;
+		font-weight: 400;
 		color: var(--nb-muted);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 
+	.drop-chevron {
+		width: 15px;
+		height: 15px;
+		flex-shrink: 0;
+		color: var(--nb-muted);
+	}
+
 	.drop-divider {
 		height: 1px;
-		margin: 0 4px 6px;
-		background: var(--nb-border);
+		margin: 6px 4px;
+		background: var(--nav-menu-border);
 	}
 
 	.drop-list {
@@ -836,6 +875,11 @@
 	.drop-item:focus-visible {
 		outline: 2px solid var(--nb-accent);
 		outline-offset: -2px;
+	}
+
+	/* Quiet until reached for: muted at rest, red on hover. */
+	.drop-signout {
+		color: var(--nb-muted);
 	}
 
 	.drop-signout:hover {

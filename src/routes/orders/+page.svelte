@@ -1233,12 +1233,12 @@
 	}
 
 	:global([data-theme='dark']) .orders-page {
-		--ord-border: #343434;
-		--ord-divider: #2b2b2b;
-		--ord-label: #a8adb5;
-		--ord-dim: #6f757d;
-		--ord-hover: #1d1d1d;
-		--ord-soft: #242424;
+		--ord-border: #353432;
+		--ord-divider: #2c2b29;
+		--ord-label: #afadaa;
+		--ord-dim: #777572;
+		--ord-hover: #1e1d1b;
+		--ord-soft: #252422;
 	}
 
 	/* --- Header --- */
@@ -2695,6 +2695,11 @@
 			background: var(--container-bg);
 			border-top: 1px solid var(--ord-border);
 			box-shadow: 0 -2px 10px color-mix(in srgb, var(--text-color) 12%, transparent);
+		}
+
+		/* Dark text is white, so the light shadow above became a white glow. */
+		:global([data-theme='dark']) .mobile-bar {
+			box-shadow: var(--sheet-shadow);
 		}
 
 		/* Clear the docked bar so the last row and the legend stay reachable. */

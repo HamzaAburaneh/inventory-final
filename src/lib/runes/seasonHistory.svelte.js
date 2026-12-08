@@ -1,5 +1,7 @@
 import { createSeasonHistoryFeed } from '../transactions';
 import { isMissingIndexError } from '../transactionHistory';
+import { authStore } from '../../stores/authStore';
+import { groupStore } from '../../stores/groupStore';
 
 /**
  * @typedef {import('../../types').Transaction} Transaction
@@ -17,7 +19,8 @@ import { isMissingIndexError } from '../transactionHistory';
  *   readonly indexPending: boolean,
  *   readonly loadFailed: boolean,
  *   show: function({ year: number, filter?: string }): void,
- *   stop: function(): void
+ *   stop: function(): void,
+ *   reset: function(): void
  * }} The feed state and its controls.
  */
 export function createSeasonHistory() {
@@ -88,6 +91,48 @@ export function createSeasonHistory() {
 		},
 		stop() {
 			feed?.stop();
+		},
+		/** Close the listeners and drop the rows, so nothing from this scope can show in another. */
+		reset() {
+			feed?.stop();
+			transactions = [];
+			received = false;
+			indexPending = false;
+			loadFailed = false;
 		}
 	};
+}
+
+/** @type {ReturnType<typeof createSeasonHistory> | null} */
+let shared = null;
+
+/**
+ * The history page's season feed, shared across visits like the item catalog
+ * (itemStore): leaving the page keeps its listeners open, so coming back shows
+ * the loaded season at once (with any rows added meanwhile) instead of reading
+ * and processing it again. An account or group change resets it, so one
+ * scope's rows never show in another.
+ * @returns {ReturnType<typeof createSeasonHistory>} The shared feed.
+ */
+export function getSeasonHistory() {
+	if (shared) return shared;
+	const history = createSeasonHistory();
+	shared = history;
+	/** @type {string | null | undefined} */
+	let uid;
+	/** @type {string | null | undefined} */
+	let groupId;
+	authStore.subscribe((user) => {
+		if (user?.uid !== uid) {
+			history.reset();
+			uid = user?.uid;
+		}
+	});
+	groupStore.subscribe((group) => {
+		if (group.groupId !== groupId) {
+			history.reset();
+			groupId = group.groupId;
+		}
+	});
+	return history;
 }

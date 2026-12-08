@@ -503,8 +503,12 @@
 	/* Fixed slots, so every row's actions line up down the column: Transfer, then
 	   the "+ Location" link, then reset at the right edge. A missing action leaves
 	   its slot empty instead of shifting the others. */
+	/* Transfer and reset act on the whole item, so on a two-location row they sit
+	   centred between the lines rather than on the first one. As a line opens or
+	   closes (transition:reveal), the row's height eases and they glide with it. */
 	.acts {
 		grid-column: 5;
+		align-self: center;
 		display: grid;
 		grid-template-columns: 96px 108px minmax(0, 1fr) 34px;
 		align-items: center;

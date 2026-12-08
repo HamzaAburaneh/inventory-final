@@ -121,14 +121,20 @@
 >
 	<form onsubmit={submit}>
 		<div class="content">
-			<div class="head">
-				<div class="head-main">
-					<h2 id="stock-transfer-title" class="name">{item.name}</h2>
-					<span id="stock-transfer-sub" class="sub">
+			<div class="dlg-head head">
+				<div class="dlg-titles">
+					<h2 id="stock-transfer-title" class="dlg-title name">{item.name}</h2>
+					<span id="stock-transfer-sub" class="dlg-sub sub">
 						Freezer {stock.stockByStorage.Freezer} · Fridge {stock.stockByStorage.Refrigerator}
 					</span>
 				</div>
-				<button type="button" class="close" aria-label="Close" disabled={busy} onclick={onclose}>
+				<button
+					type="button"
+					class="dlg-close"
+					aria-label="Close"
+					disabled={busy}
+					onclick={onclose}
+				>
 					<svg
 						width="16"
 						height="16"
@@ -232,10 +238,14 @@
 
 		<div class="actions">
 			<span class="problem" aria-live="polite">{problem}</span>
-			<button type="button" class="quiet" disabled={busy} onclick={onclose}>Cancel</button>
-			<button type="submit" class="primary" disabled={busy || !valid}>
-				{busy ? 'Saving…' : valid ? `Transfer ${amount}` : 'Transfer'}
-			</button>
+			<div class="dlg-actions">
+				<button type="button" class="dlg-btn dlg-cancel" disabled={busy} onclick={onclose}
+					>Cancel</button
+				>
+				<button type="submit" class="dlg-btn dlg-primary" disabled={busy || !valid}>
+					{busy ? 'Saving…' : valid ? `Transfer ${amount}` : 'Transfer'}
+				</button>
+			</div>
 		</div>
 	</form>
 </dialog>
@@ -275,63 +285,24 @@
 	}
 
 	.head {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 62px;
-		padding: 11px 12px 11px 16px;
-	}
-
-	.head-main {
-		flex: 1;
-		min-width: 0;
+		padding: 20px 20px 0;
 	}
 
 	.name {
-		display: block;
-		margin: 0;
-		font-size: 15px;
-		font-weight: 500;
-		line-height: 1.4;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
 	.sub {
-		display: block;
-		color: var(--calm-muted);
-		font-size: 12.5px;
 		font-variant-numeric: tabular-nums;
-	}
-
-	.close {
-		display: inline-flex;
-		flex: none;
-		align-items: center;
-		justify-content: center;
-		width: 34px;
-		height: 34px;
-		min-height: 0;
-		padding: 0;
-		border: none;
-		border-radius: 9px;
-		background: var(--calm-soft);
-		color: var(--calm-muted);
-		cursor: pointer;
-		transition: color 0.15s ease-out;
-	}
-
-	.close:hover:not(:disabled) {
-		color: var(--text-color);
 	}
 
 	.body {
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-		padding: 12px 14px 0 16px;
-		border-top: 1px solid var(--calm-row-line);
+		padding: 16px 20px 0;
 	}
 
 	.line {
@@ -513,69 +484,18 @@
 
 	.actions {
 		display: flex;
-		align-items: center;
-		gap: 4px;
-		padding: 10px 14px 14px 16px;
+		flex-direction: column;
+		gap: 8px;
+		padding: 20px;
 	}
 
 	.problem {
-		flex: 1;
-		min-width: 0;
 		color: var(--low-text);
 		font-size: 12.5px;
 	}
 
-	.actions button {
-		height: 34px;
-		min-height: 0;
-		border: none;
-		border-radius: 9px;
-		font: inherit;
-		font-size: 13.5px;
-		white-space: nowrap;
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out;
-	}
-
-	.quiet {
-		padding: 0 12px;
-		background: transparent;
-		color: var(--calm-muted);
-		font-weight: 500;
-	}
-
-	.quiet:hover:not(:disabled) {
-		background: var(--calm-soft);
-		color: var(--text-color);
-	}
-
-	.primary {
-		padding: 0 14px;
-		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
-		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
-		font-weight: 600;
-	}
-
-	.primary:hover:not(:disabled) {
-		background: color-mix(
-			in srgb,
-			var(--add-item-color) calc(var(--tint-pct) + 8%),
-			var(--container-bg)
-		);
-	}
-
-	.primary:disabled {
-		background: var(--calm-soft);
-		color: var(--calm-faint);
-		cursor: not-allowed;
-	}
-
-	.quiet:disabled,
-	.close:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
+	.problem:empty {
+		display: none;
 	}
 
 	button:focus-visible {
@@ -584,15 +504,6 @@
 	}
 
 	@media (pointer: coarse), (max-width: 48rem) {
-		.close,
-		.actions button {
-			height: 44px;
-		}
-
-		.close {
-			width: 44px;
-		}
-
 		.step {
 			height: 44px;
 		}

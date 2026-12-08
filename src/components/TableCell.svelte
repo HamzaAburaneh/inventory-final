@@ -29,7 +29,7 @@
 			<button
 				class="cell-value-btn name-btn"
 				aria-label="Edit name"
-				{@attach tooltip('Edit name')}
+				{@attach tooltip('Edit name', { box: true })}
 				onclick={(e) => {
 					e.preventDefault();
 					e.stopPropagation();
@@ -40,10 +40,14 @@
 			</button>
 			{#if low}
 				<!-- A button so keyboard users can reach the explanation; it does nothing
-				     on click. The tooltip sits to the right so the scroller can't clip it. -->
-				<button type="button" class="low-flag" aria-label={lowLabel}>
+				     on click. It uses the shared tooltip, like every other tip. -->
+				<button
+					type="button"
+					class="low-flag"
+					aria-label={lowLabel}
+					{@attach tooltip(lowTip, { tap: true })}
+				>
 					<LowStockIcon size={18} />
-					<span class="low-tip" aria-hidden="true">{lowTip}</span>
 				</button>
 			{/if}
 		</div>
@@ -57,14 +61,18 @@
 		<button
 			class="cell-value-btn"
 			aria-label="Edit low count"
-			{@attach tooltip('Edit low count')}
+			{@attach tooltip('Edit low count', { box: true })}
 			onclick={(e) => {
 				e.preventDefault();
 				e.stopPropagation();
 				handleEdit('lowCount', value);
 			}}
 		>
-			<span>{lowValue === 0 ? '' : value}</span>
+			{#if lowValue === 0}
+				<span class="set-hint">+ Set</span>
+			{:else}
+				<span>{value}</span>
+			{/if}
 		</button>
 	</td>
 {:else if type === 'cost'}
@@ -72,7 +80,7 @@
 		<button
 			class="cell-value-btn muted"
 			aria-label="Edit cost"
-			{@attach tooltip('Edit cost')}
+			{@attach tooltip('Edit cost', { box: true })}
 			onclick={(e) => {
 				e.preventDefault();
 				e.stopPropagation();
@@ -95,7 +103,7 @@
 				<button
 					class="booth-tag-btn"
 					aria-label="Edit booths"
-					{@attach tooltip('Edit booths')}
+					{@attach tooltip('Edit booths', { box: true })}
 					onclick={(e) => {
 						e.preventDefault();
 						e.stopPropagation();
@@ -186,33 +194,38 @@
 		min-width: 0;
 	}
 
-	/* Cell value button — clickable cell text for inline edit */
+	/* Cell value button — clickable cell text for inline edit. Under the mouse it
+	   sits in a soft pill (--edit-pill-*: accent tint in light, grey with accent text in dark); the
+	   padding is cancelled by a negative margin so the text doesn't move. */
 	.cell-value-btn {
+		--pill-bg: var(--edit-pill-bg);
+		--pill-text: var(--edit-pill-text);
 		display: inline-flex;
 		align-items: center;
 		gap: 0.375rem;
 		background: none;
 		border: none;
-		padding: 0.125rem 0.25rem;
-		margin: -0.125rem -0.25rem;
-		border-radius: 0.25rem;
+		padding: 2px 8px;
+		margin: -2px -8px;
+		border-radius: 6px;
 		cursor: pointer;
 		color: inherit;
 		font: inherit;
 		line-height: inherit;
 		min-height: 1.5rem;
 		min-width: 0;
-		max-width: calc(100% + 0.5rem);
+		max-width: calc(100% + 16px);
 		overflow: hidden;
 		white-space: nowrap;
 		transition:
 			background-color 0.15s ease-out,
+			color 0.15s ease-out,
 			transform 0.12s ease-out;
 	}
 
 	.num .cell-value-btn {
 		justify-content: flex-end;
-		width: calc(100% + 0.5rem);
+		width: calc(100% + 16px);
 		text-align: right;
 	}
 
@@ -233,8 +246,23 @@
 		text-align: left;
 	}
 
-	.cell-value-btn:hover {
-		background-color: var(--calm-soft);
+	/* Two steps: a hovered row hints every editable value with a faint pill (a
+	   third of the full tint), and the value under the mouse gets the full pill.
+	   Count, value and location never get one, so the difference shows what can
+	   be edited here. */
+	:global(.table-row:hover) .cell-value-btn {
+		background-color: var(--edit-hint-bg);
+	}
+
+	/* On a red low-stock row the accent hint turns muddy: use a neutral one. */
+	:global(.table-row.is-low:hover) .cell-value-btn {
+		background-color: color-mix(in srgb, var(--text-color) 7%, transparent);
+	}
+
+	.cell-value-btn:hover,
+	:global(.table-row:hover) .cell-value-btn:hover {
+		background-color: var(--pill-bg);
+		color: var(--pill-text);
 	}
 
 	.cell-value-btn:active {
@@ -246,44 +274,97 @@
 		outline-offset: 1px;
 	}
 
-	.cell-value-btn::after {
-		content: '\f044';
-		font-family: 'Font Awesome 6 Free';
-		font-weight: 900;
-		font-size: 0.65rem;
+	/* An empty low alert says what clicking does: faint on the hovered row, in the
+	   pill's colour under the mouse or keyboard focus. */
+	.set-hint {
 		opacity: 0;
-		transition: opacity 0.15s ease-out;
-		flex-shrink: 0;
 		color: var(--calm-faint);
+		transition:
+			opacity 0.15s ease-out,
+			color 0.15s ease-out;
 	}
 
-	/* Numbers keep their right edge: the pencil goes on the left of them. */
-	.num .cell-value-btn::after {
-		order: -1;
-	}
-
-	:global(.table-row:hover) .cell-value-btn::after {
+	:global(.table-row:hover) .set-hint,
+	.cell-value-btn:focus-visible .set-hint {
 		opacity: 1;
 	}
 
-	:global(.table-row:hover) .cell-value-btn:hover::after {
-		color: var(--add-item-color);
+	.cell-value-btn:hover .set-hint {
+		opacity: 1;
+		color: inherit;
 	}
 
 	/* Low-stock flag + its tooltip (to the right, vertically centred). */
+	/* As tall as the name pill beside it (stretched, with the pill's -2px bleed),
+	   so the two tooltips open at the same height. */
 	.low-flag {
-		position: relative;
 		display: inline-flex;
+		align-self: stretch;
 		align-items: center;
 		justify-content: center;
 		flex-shrink: 0;
-		margin: 0;
-		padding: 0;
+		margin: -2px 0 -2px 4px;
+		padding: 0 2px;
 		min-height: 0;
 		border: none;
 		border-radius: 4px;
 		background: none;
 		cursor: help;
+	}
+
+	/* Quiet like the low row itself: a grey outline triangle at rest that fills red
+	   when the row is hovered or the flag is focused. */
+	.low-flag :global(.low-stock-icon .triangle) {
+		fill: transparent;
+		stroke: var(--calm-faint);
+		stroke-width: 1.8;
+		stroke-linejoin: round;
+	}
+
+	.low-flag :global(.low-stock-icon .mark) {
+		stroke: var(--calm-faint);
+	}
+
+	.low-flag :global(.low-stock-icon .dot) {
+		fill: var(--calm-faint);
+	}
+
+	.low-flag :global(.low-stock-icon *) {
+		transition:
+			fill 0.15s ease-out,
+			stroke 0.15s ease-out;
+	}
+
+	:global(.table-row:hover) .low-flag :global(.low-stock-icon .triangle),
+	.low-flag:focus-visible :global(.low-stock-icon .triangle) {
+		fill: var(--low-solid);
+		stroke: var(--low-solid);
+	}
+
+	:global(.table-row:hover) .low-flag :global(.low-stock-icon .mark),
+	.low-flag:focus-visible :global(.low-stock-icon .mark) {
+		stroke: var(--low-on);
+	}
+
+	:global(.table-row:hover) .low-flag :global(.low-stock-icon .dot),
+	.low-flag:focus-visible :global(.low-stock-icon .dot) {
+		fill: var(--low-on);
+	}
+
+	/* Touch screens have no hover to reveal it: always the red triangle there. */
+	@media (hover: none) {
+		.low-flag :global(.low-stock-icon .triangle) {
+			fill: var(--low-solid);
+			stroke: var(--low-solid);
+		}
+
+		.low-flag :global(.low-stock-icon .mark) {
+			stroke: var(--low-on);
+		}
+
+		.low-flag :global(.low-stock-icon .dot) {
+			fill: var(--low-on);
+		}
 	}
 
 	.low-flag:focus {
@@ -293,39 +374,6 @@
 	.low-flag:focus-visible {
 		outline: 2px solid var(--low-solid);
 		outline-offset: 2px;
-	}
-
-	.low-tip {
-		position: absolute;
-		left: calc(100% + 8px);
-		top: 50%;
-		z-index: 5;
-		transform: translateY(-50%);
-		padding: 6px 10px;
-		border: 1px solid var(--tooltip-border);
-		border-radius: 8px;
-		background: var(--tooltip-bg);
-		color: var(--tooltip-text);
-		box-shadow: var(--tooltip-elevation);
-		font-size: 12.5px;
-		font-weight: 500;
-		line-height: 16px;
-		white-space: nowrap;
-		pointer-events: none;
-		opacity: 0;
-		visibility: hidden;
-		transition:
-			opacity 150ms ease-out,
-			visibility 0s linear 150ms;
-	}
-
-	.low-flag:hover .low-tip,
-	.low-flag:focus-visible .low-tip {
-		opacity: 1;
-		visibility: visible;
-		transition:
-			opacity 150ms ease-out,
-			visibility 0s;
 	}
 
 	/* Booth pills — soft tint of the booth colour, shaded text. */
@@ -369,11 +417,19 @@
 		font-weight: 500;
 		line-height: 1;
 		white-space: nowrap;
-		transition: background-color 0.15s ease-out;
+		transition:
+			background-color 0.15s ease-out,
+			color 0.15s ease-out;
 	}
 
-	.booth-tag-btn:hover .booth-tag {
-		background: color-mix(in srgb, var(--text-color) 12%, var(--container-bg));
+	:global(.table-row:hover) .booth-tag {
+		background: var(--edit-tag-hint-bg);
+	}
+
+	.booth-tag-btn:hover .booth-tag,
+	:global(.table-row:hover) .booth-tag-btn:hover .booth-tag {
+		background: var(--edit-pill-bg);
+		color: var(--edit-pill-text);
 	}
 
 	/* Delete button */
@@ -398,7 +454,7 @@
 			background-color 0.15s ease-out;
 		padding: 0.3rem;
 		border-radius: 6px;
-		color: var(--low-text);
+		color: var(--calm-muted);
 		min-height: 0;
 	}
 
@@ -410,6 +466,12 @@
 	:global(.table-row:hover) .delete-button,
 	.delete-button:focus-visible {
 		opacity: 1;
+	}
+
+	/* Grey on the hovered row; red only under the mouse or keyboard focus. */
+	.delete-button:hover,
+	.delete-button:focus-visible {
+		color: var(--low-text);
 	}
 
 	.delete-button:hover {

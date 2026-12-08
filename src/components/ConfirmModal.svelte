@@ -74,17 +74,24 @@
 			in:fly={flyParams}
 			out:fade={fadeParams}
 		>
-			<div class="modal-head">
-				<span class="modal-icon {variant}" aria-hidden="true">
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-						<path
-							d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
-						></path>
-						<line x1="12" y1="9" x2="12" y2="13"></line>
-						<line x1="12" y1="17" x2="12.01" y2="17"></line>
-					</svg>
-				</span>
-				<h3>{title}</h3>
+			<div class="dlg-head modal-head">
+				<div class="dlg-titles">
+					<h3 class="dlg-title">{title}</h3>
+				</div>
+				<button type="button" class="dlg-close" aria-label="Close" onclick={onCancel}>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+						><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"
+						></line></svg
+					>
+				</button>
 			</div>
 			<div class="modal-body">
 				<div class="modal-message">{@render children?.()}</div>
@@ -102,10 +109,12 @@
 					</div>
 				{/if}
 			</div>
-			<div class="modal-buttons">
-				<button type="button" class="cancel-btn" onclick={onCancel}>{cancelText}</button>
-				<button type="button" class="confirm-btn {variant}" onclick={onConfirm}
-					>{confirmText}</button
+			<div class="dlg-actions modal-buttons">
+				<button type="button" class="dlg-btn dlg-cancel" onclick={onCancel}>{cancelText}</button>
+				<button
+					type="button"
+					class={['dlg-btn', variant === 'primary' ? 'dlg-primary' : 'dlg-danger']}
+					onclick={onConfirm}>{confirmText}</button
 				>
 			</div>
 		</div>
@@ -129,80 +138,34 @@
 		left: 50%;
 		transform: translate(-50%, -50%);
 		z-index: 10000;
-		width: min(24rem, calc(100vw - 2rem));
+		width: min(380px, calc(100vw - 2rem));
 	}
 
-	/* Layout mirrors the manage-items edit modal: icon + title in a left-aligned
-	   header row, message body, then a button row. */
 	.confirm-modal {
 		display: flex;
 		flex-direction: column;
+		gap: 16px;
 		background-color: var(--container-bg);
-		border-radius: 0.75rem;
-		padding: 1.5rem;
+		border-radius: 14px;
+		padding: 20px;
 		box-shadow: var(--nav-dropdown-shadow);
-		border: 1px solid var(--table-border-color);
-	}
-
-	.modal-head {
-		display: flex;
-		align-items: center;
-		gap: 0.65rem;
-		margin-bottom: 1.1rem;
-	}
-
-	/* Destructive reset: red caution glyph in a tinted square for both variants. */
-	.modal-icon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		flex-shrink: 0;
-		width: 2rem;
-		height: 2rem;
-		border-radius: 0.5rem;
-		color: var(--event-remove);
-		background: color-mix(in srgb, var(--event-remove) 18%, transparent);
-	}
-
-	:global([data-theme='dark']) .modal-icon {
-		color: var(--event-remove);
-		background: color-mix(in srgb, var(--event-remove) 18%, transparent);
-	}
-
-	.modal-icon svg {
-		width: 1.1rem;
-		height: 1.1rem;
-	}
-
-	.confirm-modal h3 {
-		margin: 0;
-		color: var(--text-color);
-		font-size: 1.15rem;
-		font-weight: 700;
-	}
-
-	.modal-body {
-		margin-bottom: 1.25rem;
+		border: 1px solid var(--calm-border);
 	}
 
 	.modal-message {
 		margin: 0;
 		color: var(--text-color);
-		line-height: 1.5;
-		font-size: 0.95rem;
+		line-height: 1.55;
+		font-size: 14px;
 	}
 
 	/* Inline emphasis passed by callers (e.g. the word "ALL"). */
 	.modal-message :global(strong) {
-		font-weight: 700;
+		font-weight: 600;
 	}
 
 	.modal-message :global(.emphasis) {
-		color: var(--event-remove);
-	}
-
-	:global([data-theme='dark']) .modal-message :global(.emphasis) {
-		color: var(--event-remove);
+		color: var(--low-text);
 	}
 
 	/* Item summary chip with a before → after count badge. */
@@ -210,21 +173,20 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		margin-top: 0.6rem;
-		padding: 0.5rem 0.65rem;
-		border-radius: 0.5rem;
-		background: var(--hover-bg-color);
-		border: 1px solid var(--table-border-color);
+		margin-top: 12px;
+		padding: 10px 12px;
+		border-radius: 10px;
+		background: var(--calm-soft);
 	}
 
 	.modal-chip > i {
 		font-size: 1rem;
-		color: var(--text-color-dimmed);
+		color: var(--calm-muted);
 		flex-shrink: 0;
 	}
 
 	.modal-chip-name {
-		font-size: 0.82rem;
+		font-size: 13.5px;
 		font-weight: 600;
 		color: var(--text-color);
 		white-space: nowrap;
@@ -233,21 +195,19 @@
 		min-width: 0;
 	}
 
-	/* Opaque tint (mixed into the modal surface, not translucent) so the red and the
-	   "→" keep full contrast regardless of the chip's hover background. */
 	.modal-chip-change {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.3rem;
 		margin-left: auto;
 		flex-shrink: 0;
-		font-size: 0.78rem;
-		font-weight: 700;
+		font-size: 12.5px;
+		font-weight: 600;
 		font-variant-numeric: tabular-nums;
-		padding: 0.15rem 0.6rem;
+		padding: 3px 9px;
 		border-radius: 999px;
-		color: var(--event-remove);
-		background: color-mix(in srgb, var(--event-remove) 18%, var(--container-bg));
+		color: color-mix(in srgb, var(--low-text) var(--shade-pct), var(--shade-base));
+		background: color-mix(in srgb, var(--low-text) var(--tint-pct), var(--container-bg));
 	}
 
 	.modal-chip-change i {
@@ -255,14 +215,8 @@
 		line-height: 1;
 	}
 
-	:global([data-theme='dark']) .modal-chip-change {
-		color: var(--event-remove);
-		background: color-mix(in srgb, var(--event-remove) 18%, var(--container-bg));
-	}
-
 	.modal-buttons {
-		display: flex;
-		gap: 0.75rem;
+		margin-top: 2px;
 	}
 
 	/* While the card eases to a new height (smoothResize) because live content in
@@ -270,75 +224,10 @@
 	   shadow paints over the card's bottom padding so nothing shows beneath them. */
 	.confirm-modal:global([data-resizing]) .modal-buttons {
 		position: sticky;
-		bottom: 1.5rem;
+		bottom: 20px;
 		z-index: 1;
 		margin-top: auto;
 		background: var(--container-bg);
-		box-shadow: 0 1.5rem 0 var(--container-bg);
-	}
-
-	.modal-buttons button {
-		min-height: 44px;
-		flex: 1;
-		padding: 0.6rem 1rem;
-		border: none;
-		border-radius: 8px;
-		font-size: 0.9rem;
-		font-weight: 600;
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out;
-	}
-
-	/* Suppress the global blue button:focus outline on click; keep a keyboard ring. */
-	.modal-buttons button:focus {
-		outline: none;
-	}
-
-	.modal-buttons button:focus-visible {
-		outline: 2px solid var(--add-item-color);
-		outline-offset: 2px;
-	}
-
-	.cancel-btn {
-		background: var(--table-border-color);
-		color: var(--text-color);
-	}
-
-	.cancel-btn:hover {
-		background: color-mix(in srgb, var(--table-border-color) 80%, var(--text-color));
-	}
-
-	/* Single-item reset (warning): soft red that fills solid on hover.
-	   Reset all (danger): solid red from the start to read as the weightier action. */
-	.confirm-btn.warning {
-		background: color-mix(in srgb, var(--event-remove) 18%, transparent);
-		color: var(--event-remove);
-	}
-
-	.confirm-btn.warning:hover {
-		background: var(--event-remove);
-		color: var(--add-item-on);
-	}
-
-	:global([data-theme='dark']) .confirm-btn.warning {
-		background: color-mix(in srgb, var(--event-remove) 18%, transparent);
-		color: var(--event-remove);
-	}
-
-	:global([data-theme='dark']) .confirm-btn.warning:hover {
-		background: var(--event-remove);
-		color: var(--add-item-on);
-	}
-
-	.confirm-btn.danger {
-		background: var(--event-remove);
-		color: var(--add-item-on);
-	}
-
-	.confirm-btn.danger:hover {
-		background: var(--danger-text);
-		color: var(--add-item-on);
+		box-shadow: 0 20px 0 var(--container-bg);
 	}
 </style>

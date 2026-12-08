@@ -94,8 +94,8 @@
 	}
 
 	:global([data-theme='dark']) .toast {
-		--toast-bg: #1e1e1e;
-		box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+		--toast-bg: #1f1e1c;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 	}
 
 	.toast-success {

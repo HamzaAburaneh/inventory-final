@@ -922,7 +922,8 @@
 	}
 
 	.panel .form-label {
-		font-size: 13px;
+		color: var(--calm-muted);
+		font-size: 12.5px;
 		font-weight: 500;
 		letter-spacing: 0;
 	}
@@ -976,16 +977,26 @@
 		width: 100%;
 		height: 40px;
 		padding: 0 1rem;
-		border-radius: 10px;
-		background: var(--add-item-color);
-		color: var(--add-item-on);
+		border-radius: 9px;
+		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
 		font-size: 14px;
-		font-weight: 500;
+		font-weight: 600;
 		letter-spacing: 0;
 	}
 
 	.panel .add-button:hover,
 	.panel .add-button:active {
-		background: color-mix(in srgb, var(--add-item-color) 88%, var(--shade-base));
+		background: color-mix(
+			in srgb,
+			var(--add-item-color) calc(var(--tint-pct) + 8%),
+			var(--container-bg)
+		);
+	}
+
+	@media (pointer: coarse), (max-width: 48rem) {
+		.panel .add-button {
+			height: 44px;
+		}
 	}
 </style>

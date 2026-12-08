@@ -155,13 +155,29 @@
 	<form onsubmit={submit}>
 		<div class="body">
 			<span class="sheet-handle" aria-hidden="true"></span>
-			<header class="modal-head">
-				<span class="modal-icon" data-mode={mode} aria-hidden="true">
-					<i class="fas {icons[mode]}"></i>
-				</span>
-				<h2 id="vendor-settle-title">{titles[mode]}</h2>
-				<button type="button" class="close" aria-label="Close" disabled={busy} onclick={onclose}>
-					<i class="fas fa-xmark" aria-hidden="true"></i>
+			<header class="dlg-head">
+				<div class="dlg-titles">
+					<h2 id="vendor-settle-title" class="dlg-title">{titles[mode]}</h2>
+				</div>
+				<button
+					type="button"
+					class="dlg-close"
+					aria-label="Close"
+					disabled={busy}
+					onclick={onclose}
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+						><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"
+						></line></svg
+					>
 				</button>
 			</header>
 
@@ -338,9 +354,15 @@
 			{/if}
 		</div>
 
-		<div class="actions">
-			<button type="button" class="secondary" disabled={busy} onclick={onclose}>Cancel</button>
-			<button class={['primary', busy && 'busy']} type="submit" disabled={busy || !valid}>
+		<div class="dlg-actions actions">
+			<button type="button" class="dlg-btn dlg-cancel" disabled={busy} onclick={onclose}
+				>Cancel</button
+			>
+			<button
+				class={['dlg-btn dlg-primary', busy && 'busy']}
+				type="submit"
+				disabled={busy || !valid}
+			>
 				{busy ? 'Saving…' : mode === 'review' ? 'Mark reviewed' : 'Save'}
 			</button>
 		</div>
@@ -354,8 +376,8 @@
 		padding: 0;
 		color: var(--text-color);
 		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		border-radius: 0.9rem;
+		border: 1px solid var(--calm-border);
+		border-radius: 14px;
 		box-shadow: var(--nav-dropdown-shadow);
 		width: min(28rem, calc(100vw - 2rem));
 		max-height: calc(100dvh - 2rem);
@@ -389,7 +411,6 @@
 		}
 	}
 
-	h2,
 	p {
 		margin: 0;
 	}
@@ -413,7 +434,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-		padding: 1.25rem 1.5rem 1.1rem;
+		padding: 20px 20px 16px;
 	}
 
 	.sheet-handle {
@@ -421,75 +442,6 @@
 	}
 
 	/* Header: the icon and colour of the button that opened the dialog. */
-
-	.modal-head {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-	}
-
-	.modal-icon {
-		display: grid;
-		place-items: center;
-		flex-shrink: 0;
-		width: 2.4rem;
-		height: 2.4rem;
-		border-radius: 0.65rem;
-		font-size: 1rem;
-		color: var(--tone);
-		background: var(--tone-bg);
-	}
-
-	.modal-icon[data-mode='return'] {
-		--tone: var(--event-create);
-		--tone-bg: var(--event-create-bg);
-	}
-
-	.modal-icon[data-mode='cash'] {
-		--tone: var(--event-add);
-		--tone-bg: var(--event-add-bg);
-	}
-
-	.modal-icon[data-mode='correction'] {
-		--tone: var(--event-delete);
-		--tone-bg: var(--event-delete-bg);
-	}
-
-	.modal-icon[data-mode='review'] {
-		--tone: var(--review-color);
-		--tone-bg: var(--review-bg);
-	}
-
-	h2 {
-		flex: 1;
-		min-width: 0;
-		font-size: 1.15rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-
-	.close {
-		display: grid;
-		place-items: center;
-		flex-shrink: 0;
-		width: 2rem;
-		height: 2rem;
-		margin-right: -0.5rem;
-		border: 0;
-		border-radius: 0.5rem;
-		color: var(--text-color-dimmed);
-		background: transparent;
-		font-size: 1.05rem;
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out;
-	}
-
-	.close:hover:not(:disabled) {
-		color: var(--text-color);
-		background: var(--soft);
-	}
 
 	/* Direction: green "owes us" or red "we owe", as on the page. */
 
@@ -609,9 +561,9 @@
 
 	label,
 	.label {
-		font-size: 0.78rem;
-		font-weight: 700;
-		color: var(--text-color);
+		font-size: 12.5px;
+		font-weight: 500;
+		color: var(--calm-muted);
 	}
 
 	input {
@@ -821,46 +773,8 @@
 	.actions {
 		position: sticky;
 		bottom: 0;
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-		padding: 0.85rem 1.5rem;
-		border-top: 1px solid var(--table-border-color);
+		padding: 4px 20px 20px;
 		background: var(--container-bg);
-	}
-
-	.actions button {
-		min-height: 2.5rem;
-		padding: 0.5rem 1.1rem;
-		border-radius: var(--border-radius);
-		font: inherit;
-		font-size: 0.9rem;
-		font-weight: 700;
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out,
-			filter 0.15s ease-out;
-	}
-
-	.secondary {
-		color: var(--text-color);
-		background: transparent;
-		border: 1.5px solid var(--table-border-color);
-	}
-
-	.secondary:hover:not(:disabled) {
-		background: var(--soft);
-	}
-
-	.primary {
-		color: var(--add-item-on);
-		background: var(--add-item-color);
-		border: 1.5px solid var(--add-item-color);
-	}
-
-	.primary:hover:not(:disabled) {
-		filter: brightness(1.08);
 	}
 
 	button:disabled,
@@ -870,14 +784,11 @@
 	}
 
 	/* Not ready yet: a quiet grey rather than a faded accent. */
-	.primary:disabled:not(.busy) {
+	.dlg-primary:disabled:not(.busy) {
 		opacity: 1;
-		color: var(--text-color-dimmed);
-		background: var(--soft);
-		border-color: transparent;
 	}
 
-	.primary.busy {
+	.dlg-primary.busy {
 		opacity: 0.75;
 		cursor: progress;
 	}
@@ -891,14 +802,8 @@
 	@media (pointer: coarse) {
 		.location,
 		.fill,
-		.actions button,
 		input {
 			min-height: 2.75rem;
-		}
-
-		.close {
-			width: 2.5rem;
-			height: 2.5rem;
 		}
 	}
 
@@ -910,7 +815,7 @@
 			max-height: calc(100dvh - 1.5rem);
 			margin: auto 0 0;
 			border-bottom: 0;
-			border-radius: 1rem 1rem 0 0;
+			border-radius: 16px 16px 0 0;
 			animation-name: sheet-rise;
 		}
 
@@ -924,7 +829,7 @@
 		}
 
 		.actions {
-			padding-bottom: calc(0.85rem + env(safe-area-inset-bottom));
+			padding-bottom: calc(20px + env(safe-area-inset-bottom));
 		}
 	}
 

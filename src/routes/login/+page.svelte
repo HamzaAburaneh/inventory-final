@@ -212,6 +212,13 @@
 		margin-bottom: 1.25rem;
 	}
 
+	/* Dark mode: a tight shadow instead of the wide card shadow and accent glow. */
+	:global([data-theme='dark']) .login-card,
+	:global([data-theme='dark']) .submit,
+	:global([data-theme='dark']) .submit:hover:not(:disabled) {
+		box-shadow: var(--nav-dropdown-shadow);
+	}
+
 	:global([data-theme='dark']) .error-banner {
 		background: rgba(248, 113, 113, 0.14);
 		border-color: rgba(248, 113, 113, 0.4);

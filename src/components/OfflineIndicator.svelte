@@ -54,7 +54,7 @@
 		background: var(--container-bg);
 		border: 1px solid var(--table-border-color);
 		color: var(--text-color);
-		box-shadow: 0 0.25rem 0.75rem var(--tooltip-shadow);
+		box-shadow: var(--tooltip-elevation);
 		animation: offline-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 

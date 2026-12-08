@@ -50,6 +50,9 @@ Normal prediction and backtest modes must agree on demand handling.
 - History queries are CNE-season-scoped and always newest-first; the page reverses the
   loaded season for oldest-first. Type filters narrow the loaded season in the browser
   (no new query or read); only a season or workspace change re-queries. The feed keeps
-  the review listener across these changes. Event filters depend on stored fields;
+  the review listener across these changes. It is shared across visits
+  (`getSeasonHistory` in `src/lib/runes/seasonHistory.svelte.js`) and stays open after
+  leaving the page, like the item catalog, so a return visit shows the season at once;
+  an account or group change resets it. Event filters depend on stored fields;
   missing legacy events do not automatically match. Check both display orders when
   extending filters. Preserve device/server timestamp and `syncedAt` semantics.

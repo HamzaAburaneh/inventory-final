@@ -221,6 +221,14 @@
 		box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
 	}
 
+	/* Dark mode: the same tight shadow as menus and dialogs; wide blurs smudge. */
+	:global([data-theme='dark']) .container,
+	:global([data-theme='dark']) .container:hover,
+	:global([data-theme='dark']) .dashboard-overview,
+	:global([data-theme='dark']) .metric-card:hover {
+		box-shadow: var(--nav-dropdown-shadow);
+	}
+
 	.metric-card h3 {
 		font-size: 1rem;
 		font-weight: 500;

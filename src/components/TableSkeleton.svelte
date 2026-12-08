@@ -16,11 +16,12 @@
 				<span class="sk" style="width: 5.5rem; height: 1.75rem"></span>
 				<span class="sk" style="width: 15rem; height: 0.9rem"></span>
 			</div>
-			<span class="sk" style="width: 6.5rem; height: 40px; border-radius: 10px"></span>
+			<span class="sk it-add it-add--head"></span>
 		</div>
 		<div class="it-toolbar">
 			<span class="sk it-search"></span>
 			<span class="sk it-filter"></span>
+			<span class="sk it-add it-add--toolbar"></span>
 		</div>
 		<div class="it-card">
 			<div class="it-row it-row--head">
@@ -254,6 +255,17 @@
 		border-radius: 10px;
 	}
 
+	/* Add item: after the filter from tablet up, beside the title on phones. */
+	.items-skeleton .it-add {
+		width: 6.5rem;
+		height: 40px;
+		border-radius: 10px;
+	}
+
+	.items-skeleton .it-add--head {
+		display: none;
+	}
+
 	.it-card {
 		background: var(--container-bg);
 		border: 1px solid var(--calm-border);
@@ -316,6 +328,14 @@
 		}
 
 		.it-row > :nth-child(n + 4) {
+			display: none;
+		}
+
+		.items-skeleton .it-add--head {
+			display: block;
+		}
+
+		.items-skeleton .it-add--toolbar {
 			display: none;
 		}
 	}

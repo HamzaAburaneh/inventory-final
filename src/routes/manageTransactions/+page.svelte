@@ -23,7 +23,7 @@
 	import { createSearchState } from '../../lib/runes/search.svelte.js';
 	import { notificationStore } from '../../stores/notificationStore';
 	import { applySorting } from '../../lib/items';
-	import { isLowStock, motionDuration } from '../../lib/tableUtils.js';
+	import { motionDuration, stockStatus } from '../../lib/tableUtils.js';
 	import { tooltip } from '../../lib/tooltip.svelte.js';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 
@@ -329,13 +329,6 @@
 	const toggleStatusFilter = (status) => {
 		statusFilter = statusFilter === status ? 'all' : status;
 		paginationStore.setCurrentPage(1);
-	};
-
-	const stockStatus = (item) => {
-		if ((parseInt(item.count, 10) || 0) === 0) {
-			return 'out';
-		}
-		return isLowStock(item) ? 'low' : 'in';
 	};
 
 	function markShown(id, ...locations) {
@@ -673,6 +666,9 @@
 						type="button"
 						class="status-link"
 						aria-pressed={statusFilter === 'low'}
+						{@attach tooltip(
+							statusFilter === 'low' ? 'Show all items' : 'Show only items running low'
+						)}
 						onclick={() => toggleStatusFilter('low')}
 					>
 						{statusFilter === 'low'
@@ -686,6 +682,9 @@
 						type="button"
 						class="status-link"
 						aria-pressed={statusFilter === 'out'}
+						{@attach tooltip(
+							statusFilter === 'out' ? 'Show all items' : 'Show only items out of stock'
+						)}
 						onclick={() => toggleStatusFilter('out')}
 					>
 						{statusFilter === 'out'
@@ -1035,10 +1034,12 @@
 		}
 	}
 
-	/* Lines up with the first 34px location line. */
+	/* Centred on the row: level with a single location line, and between the lines
+	   on a two-location row, like Transfer and reset (the name and "N in total"
+	   describe the whole item). */
 	.c-item {
+		align-self: center;
 		min-width: 0;
-		padding-top: 6px;
 	}
 
 	.name {
@@ -1364,7 +1365,7 @@
 		}
 
 		.c-item {
-			padding-top: 0;
+			align-self: stretch;
 		}
 
 		.name {

@@ -471,16 +471,18 @@
 		border-bottom: none;
 	}
 
-	/* Low-stock rows: faint red fill and a red left edge. */
-	.custom-table tbody tr.is-low {
-		--row-bg: var(--low-row-bg);
-	}
-
+	/* Low-stock rows stay quiet until hovered: just a thin red left edge at rest
+	   (plus the red count); the red tint and a full edge appear under the mouse. */
 	.custom-table tbody tr.is-low:hover {
-		background-color: color-mix(in srgb, var(--low-solid) 5%, var(--low-row-bg));
+		background-color: color-mix(in srgb, var(--low-solid) 10%, var(--container-bg));
 	}
 
 	.custom-table tbody tr.is-low :global(td:first-child) {
+		box-shadow: inset 2px 0 0 var(--low-edge-rest);
+		transition: box-shadow 0.15s ease-out;
+	}
+
+	.custom-table tbody tr.is-low:hover :global(td:first-child) {
 		box-shadow: inset 3px 0 0 var(--low-solid);
 	}
 

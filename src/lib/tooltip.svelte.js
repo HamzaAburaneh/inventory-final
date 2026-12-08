@@ -53,13 +53,14 @@ function contentCenter(node, rect) {
  * kept inside the viewport.
  * @param {HTMLElement} node - Element the tooltip describes
  * @param {string} text - Tooltip text
+ * @param {boolean} [box] - Centre on the element's box rather than its text
  * @returns {void}
  */
-function showFor(node, text) {
+function showFor(node, text, box = false) {
 	if (owner && owner !== node) hideTooltip();
 	const rect = node.getBoundingClientRect();
 	const half = Math.min(MAX_WIDTH / 2, (window.innerWidth - GUTTER * 2) / 2);
-	const center = contentCenter(node, rect);
+	const center = box ? rect.left + rect.width / 2 : contentCenter(node, rect);
 	const below = rect.top < ROOM_ABOVE;
 	tooltipState.x = Math.min(window.innerWidth - half - GUTTER, Math.max(half + GUTTER, center));
 	tooltipState.y = below ? rect.bottom + GAP : rect.top - GAP;
@@ -96,9 +97,12 @@ export function hideTooltip() {
  * touch screens, where mouseleave never comes; pass `tap: true` to show it on
  * a tap instead (for controls whose tooltip carries information). Pass
  * `overflowOnly: true` for text that repeats the element's own, cut-off text.
+ * It centres on the element's text; pass `box: true` for an element whose own
+ * box is visible (a hover pill wider than its text).
  * @param {string | null | undefined} text - Tooltip text; empty shows nothing
- * @param {{ tap?: boolean, overflowOnly?: boolean }} [options] - `tap`: also show on a
- *   touch or pen tap; `overflowOnly`: only when the element's text is cut off
+ * @param {{ tap?: boolean, overflowOnly?: boolean, box?: boolean }} [options] - `tap`:
+ *   also show on a touch or pen tap; `overflowOnly`: only when the element's text is
+ *   cut off; `box`: centre on the element's box, not its text
  * @returns {import('svelte/attachments').Attachment<HTMLElement>}
  */
 export function tooltip(text, options = {}) {
@@ -108,16 +112,18 @@ export function tooltip(text, options = {}) {
 		// A full-text tooltip on cut-off text is noise when nothing is cut off.
 		const wanted = () => !options.overflowOnly || node.scrollWidth > node.clientWidth;
 		const onEnter = () => {
-			if (!window.matchMedia('(hover: none)').matches && wanted()) showFor(node, label);
+			if (!window.matchMedia('(hover: none)').matches && wanted())
+				showFor(node, label, options.box);
 		};
 		const onFocus = () => {
-			if (node.matches(':focus-visible') && wanted()) showFor(node, label);
+			if (node.matches(':focus-visible') && wanted()) showFor(node, label, options.box);
 		};
 		const onPointerDown = (/** @type {PointerEvent} */ event) => {
 			if (event.pointerType === 'mouse') hide();
 		};
 		const onPointerUp = (/** @type {PointerEvent} */ event) => {
-			if (options.tap && event.pointerType !== 'mouse' && wanted()) showFor(node, label);
+			if (options.tap && event.pointerType !== 'mouse' && wanted())
+				showFor(node, label, options.box);
 		};
 		const onKey = (/** @type {KeyboardEvent} */ event) => {
 			if (event.key === 'Escape') hide();

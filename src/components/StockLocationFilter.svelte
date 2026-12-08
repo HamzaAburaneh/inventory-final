@@ -151,8 +151,14 @@
 	}
 	.calm .segment[aria-pressed='true'] {
 		color: color-mix(in srgb, var(--segment-accent) var(--shade-pct), var(--shade-base));
-		background: color-mix(in srgb, var(--segment-accent) var(--tint-pct), var(--container-bg));
-		box-shadow: 0 0 0 1px color-mix(in srgb, var(--segment-accent) 35%, var(--container-bg));
+		background: var(
+			--tray-pill-bg,
+			color-mix(in srgb, var(--segment-accent) var(--tint-pct), var(--container-bg))
+		);
+		box-shadow: var(
+			--tray-pill-ring,
+			0 0 0 1px color-mix(in srgb, var(--segment-accent) 35%, var(--container-bg))
+		);
 	}
 	/* Once the indicator has landed ([data-gliding], set by slidingIndicator) it
 	   draws the pressed fill, so the segment drops its own. */
@@ -169,8 +175,14 @@
 		opacity: 0;
 		pointer-events: none;
 		border-radius: 8px;
-		background: color-mix(in srgb, var(--active-accent) var(--tint-pct), var(--container-bg));
-		box-shadow: 0 0 0 1px color-mix(in srgb, var(--active-accent) 35%, var(--container-bg));
+		background: var(
+			--tray-pill-bg,
+			color-mix(in srgb, var(--active-accent) var(--tint-pct), var(--container-bg))
+		);
+		box-shadow: var(
+			--tray-pill-ring,
+			0 0 0 1px color-mix(in srgb, var(--active-accent) 35%, var(--container-bg))
+		);
 		transition:
 			transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
 			width 280ms cubic-bezier(0.2, 0.8, 0.2, 1),

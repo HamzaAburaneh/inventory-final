@@ -20,7 +20,7 @@
 	import { slidingIndicator } from '../../lib/slidingIndicator.js';
 	import { getPaginationStore } from '../../stores/paginationStore';
 	import { createSearchState } from '../../lib/runes/search.svelte.js';
-	import { createSeasonHistory } from '../../lib/runes/seasonHistory.svelte.js';
+	import { getSeasonHistory } from '../../lib/runes/seasonHistory.svelte.js';
 	import { itemStore } from '../../stores/itemStore';
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
@@ -36,7 +36,9 @@
 	// rows" caveat to explain. It also stays flat as the ledger grows: the largest
 	// season on record is ~2,250 rows, and next season's view carries none of this
 	// season's.
-	const history = createSeasonHistory();
+	// Shared across visits and kept open on leaving (see getSeasonHistory), so a
+	// return visit shows the season at once.
+	const history = getSeasonHistory();
 
 	// Between fairs this resolves to the last season that actually ran, so opening
 	// the page in February shows real data instead of an empty current season.
@@ -204,8 +206,8 @@
 				console.warn('Earliest transaction year unavailable:', error);
 			});
 		ready = true;
-
-		return () => history.stop();
+		// No cleanup: the feed stays open after leaving, like the item catalog, and
+		// keeps receiving new rows; sign-out and group changes reset it.
 	});
 
 	// A native <select> renders its open list with the OS, not the page — on macOS
@@ -824,8 +826,14 @@
 		opacity: 0;
 		pointer-events: none;
 		border-radius: 8px;
-		background: color-mix(in srgb, var(--active-accent) var(--tint-pct), var(--container-bg));
-		box-shadow: 0 0 0 1px color-mix(in srgb, var(--active-accent) 35%, var(--container-bg));
+		background: var(
+			--tray-pill-bg,
+			color-mix(in srgb, var(--active-accent) var(--tint-pct), var(--container-bg))
+		);
+		box-shadow: var(
+			--tray-pill-ring,
+			0 0 0 1px color-mix(in srgb, var(--active-accent) 35%, var(--container-bg))
+		);
 		transition:
 			transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
 			width 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -901,8 +909,14 @@
 
 	.type-btn[aria-pressed='true'] {
 		color: color-mix(in srgb, var(--kind) var(--shade-pct), var(--shade-base));
-		background: color-mix(in srgb, var(--kind) var(--tint-pct), var(--container-bg));
-		box-shadow: 0 0 0 1px color-mix(in srgb, var(--kind) 35%, var(--container-bg));
+		background: var(
+			--tray-pill-bg,
+			color-mix(in srgb, var(--kind) var(--tint-pct), var(--container-bg))
+		);
+		box-shadow: var(
+			--tray-pill-ring,
+			0 0 0 1px color-mix(in srgb, var(--kind) 35%, var(--container-bg))
+		);
 	}
 
 	/* Pressing keeps the tray's soft hover, so no darker flash before the

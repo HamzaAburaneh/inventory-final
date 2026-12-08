@@ -23,6 +23,8 @@
 	let busy = $state(false);
 
 	const inviteCode = $derived(groupDoc?.inviteCode || '');
+	// Shown in groups of four so it's easy to read out; Copy still copies it whole.
+	const inviteCodeGroups = $derived(inviteCode.match(/.{1,4}/g)?.join(' ') ?? '');
 	const inviteLink = $derived(
 		inviteCode && typeof window !== 'undefined'
 			? `${window.location.origin}/onboarding?code=${inviteCode}`
@@ -129,31 +131,68 @@
 	{:else if groupDoc}
 		<div class="group-head">
 			<div class="group-name">{groupDoc.name}</div>
-			<span class="role-pill" class:owner={isOwner}>{isOwner ? 'Owner' : 'Member'}</span>
+			<span class={['role-pill', { owner: isOwner }]}>{isOwner ? 'Owner' : 'Member'}</span>
 		</div>
 
+		<!-- The code on a dashed "ticket", with its two copy actions beside it. -->
 		<div class="invite">
-			<div class="invite-label">Invite code</div>
-			<div class="invite-row">
-				<code class="code">{inviteCode || '—'}</code>
-				<button class="chip" onclick={() => copy(inviteCode, 'Code')} disabled={!inviteCode}>
-					Copy code
-				</button>
-				<button class="chip" onclick={() => copy(inviteLink, 'Invite link')} disabled={!inviteLink}>
-					Copy link
-				</button>
+			<div class="ticket">
+				<div class="ticket-code">
+					<div class="section-label">Invite code</div>
+					<code class="code">{inviteCodeGroups || '—'}</code>
+				</div>
+				<div class="ticket-actions">
+					<button
+						class="chip primary"
+						onclick={() => copy(inviteCode, 'Code')}
+						disabled={!inviteCode}
+					>
+						<svg
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<rect x="9" y="9" width="12" height="12" rx="2"></rect>
+							<path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"></path>
+						</svg>
+						Copy code
+					</button>
+					<button
+						class="chip paired"
+						onclick={() => copy(inviteLink, 'Invite link')}
+						disabled={!inviteLink}
+					>
+						<svg
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+							<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+						</svg>
+						Copy link
+					</button>
+				</div>
+			</div>
+			<div class="invite-foot">
+				<p class="invite-hint">Anyone with the code can join your group.</p>
 				{#if isOwner}
 					<button class="chip subtle" onclick={handleRegenerate} disabled={busy}>New code</button>
 				{/if}
 			</div>
-			<p class="invite-hint">
-				Share this with someone to add them to your group. Anyone with the code can join.
-			</p>
 		</div>
 
 		<div class="members">
-			<div class="members-label">Members · {members.length}</div>
-			<ul class="member-list">
+			<div class="section-label">Members · {members.length}</div>
+			<ul class="rows">
 				{#each members as member (member.uid)}
 					<li class="member">
 						<span class="avatar">{memberInitials(member)}</span>
@@ -182,122 +221,85 @@
 </section>
 
 <style>
+	/* Flat: it sits inside the Profile page's container, so no card of its own. */
 	.group-card {
-		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		border-radius: 16px;
-		padding: 1.75rem;
-		box-shadow:
-			0 1px 2px rgba(0, 0, 0, 0.04),
-			0 8px 24px rgba(0, 0, 0, 0.04);
+		min-width: 0;
 	}
 
 	.card-header {
-		margin-bottom: 1.25rem;
+		margin-bottom: 18px;
 	}
 
 	.card-title {
-		margin: 0 0 0.25rem;
-		font-size: 1.1rem;
+		margin: 0 0 2px;
+		font-size: 16px;
 		font-weight: 600;
 		color: var(--text-color);
-		letter-spacing: -0.01em;
 	}
 
 	.card-subtitle {
 		margin: 0;
-		font-size: 0.875rem;
-		color: var(--text-color-dimmed);
+		font-size: 13px;
+		color: var(--calm-muted);
 	}
 
-	.group-head {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		margin-bottom: 1.25rem;
+	/* Section labels, sentence case like the rest of the calm pages. */
+	.section-label {
+		margin-bottom: 8px;
+		font-size: 12.5px;
+		font-weight: 500;
+		color: var(--calm-muted);
 	}
 
-	.group-name {
-		font-size: 1.15rem;
-		font-weight: 600;
-		color: var(--text-color);
-	}
-
-	.role-pill {
-		font-size: 0.7rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		padding: 0.2rem 0.55rem;
-		border-radius: 999px;
-		background: var(--background-color);
-		color: var(--text-color-dimmed);
-	}
-
-	.role-pill.owner {
-		background: var(--add-item-color);
-		color: var(--add-item-on);
-	}
-
-	.invite {
-		padding: 1rem;
-		background: var(--background-color);
-		border-radius: 12px;
-		margin-bottom: 1.25rem;
-	}
-
-	.invite-label,
-	.members-label {
-		font-size: 0.72rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--text-color-dimmed);
-		margin-bottom: 0.6rem;
-	}
-
-	.invite-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.code {
-		font-family: var(--font-mono, monospace);
-		font-size: 1.1rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		overflow-wrap: anywhere;
-		min-width: 0;
-		padding: 0.4rem 0.8rem;
-		background: var(--container-bg);
-		border: 1px solid var(--table-border-color);
-		border-radius: 8px;
-		color: var(--text-color);
-	}
-
-	.invite-hint {
-		margin: 0.7rem 0 0;
-		font-size: 0.78rem;
-		color: var(--text-color-dimmed);
-	}
-
+	/* Soft grey buttons; quiet (subtle) ones are text until hovered; danger ones
+	   stay muted at rest and only turn red on hover, like Sign out. */
 	.chip {
-		border: 1px solid var(--table-border-color);
-		background: var(--container-bg);
-		color: var(--text-color);
+		display: inline-flex;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		height: 34px;
+		padding: 0 12px;
+		border: none;
 		border-radius: 8px;
-		padding: 0.45rem 0.75rem;
-		font-size: 0.8rem;
+		background: var(--calm-soft);
+		color: var(--text-color);
+		font: inherit;
+		font-size: 13px;
 		font-weight: 500;
 		cursor: pointer;
-		font-family: inherit;
-		transition: all 0.15s ease;
+		transition:
+			background-color 0.15s ease-out,
+			color 0.15s ease-out;
 	}
 
 	.chip:hover:not(:disabled) {
-		border-color: var(--add-item-color);
+		background: color-mix(in srgb, var(--text-color) 6%, var(--calm-soft));
+	}
+
+	.chip.subtle,
+	.chip.danger {
+		background: transparent;
+		color: var(--calm-muted);
+	}
+
+	.chip.subtle:hover:not(:disabled) {
+		background: var(--calm-soft);
+		color: var(--text-color);
+	}
+
+	.chip.danger:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--low-text) var(--tint-pct), var(--container-bg));
+		color: var(--low-text);
+	}
+
+	.chip:focus {
+		outline: none;
+	}
+
+	.chip:focus-visible {
+		outline: 2px solid var(--add-item-color);
+		outline-offset: 2px;
 	}
 
 	.chip:disabled {
@@ -305,101 +307,213 @@
 		cursor: not-allowed;
 	}
 
-	.chip.subtle {
-		color: var(--text-color-dimmed);
-	}
-
-	.chip.danger {
-		color: #e0483b;
-		border-color: rgba(224, 72, 59, 0.35);
-	}
-
-	.chip.danger:hover:not(:disabled) {
-		background: rgba(224, 72, 59, 0.08);
-		border-color: rgba(224, 72, 59, 0.6);
-	}
-
-	:global([data-theme='dark']) .chip.danger {
-		color: #f87171;
-		border-color: rgba(248, 113, 113, 0.4);
-	}
-
-	:global([data-theme='dark']) .chip.danger:hover:not(:disabled) {
-		background: rgba(248, 113, 113, 0.12);
-		border-color: rgba(248, 113, 113, 0.6);
-	}
-
-	.member-list {
+	/* List rows separated by hairlines, like the table rows on Items. */
+	.rows {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
+		border-top: 1px solid var(--calm-row-line);
 	}
 
-	.member {
+	.rows > li {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		padding: 0.6rem 0.75rem;
-		border: 1px solid var(--table-border-color);
-		border-radius: 10px;
-	}
-
-	.avatar {
-		width: 32px;
-		height: 32px;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		background: var(--add-item-color);
-		color: var(--add-item-on);
-		font-size: 0.72rem;
-		font-weight: 700;
-		flex-shrink: 0;
-	}
-
-	.member-id {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		flex: 1;
-	}
-
-	.member-name {
-		font-size: 0.9rem;
-		font-weight: 500;
-		color: var(--text-color);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.member-role {
-		font-size: 0.72rem;
-		color: var(--text-color-dimmed);
-		text-transform: capitalize;
-	}
-
-	.leave-row {
-		margin-top: 1.25rem;
+		gap: 10px;
+		min-height: 52px;
+		padding: 8px 2px;
+		border-bottom: 1px solid var(--calm-row-line);
 	}
 
 	.skeleton-rows {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: 10px;
 	}
 
 	.sk {
-		height: 2.5rem;
-		border-radius: 10px;
-		background: var(--background-color);
+		height: 40px;
+		border-radius: 9px;
+		background: var(--calm-soft);
 	}
 
 	.empty {
-		font-size: 0.85rem;
-		color: var(--text-color-dimmed);
+		margin: 0;
+		font-size: 13px;
+		color: var(--calm-muted);
+	}
+
+	@media (pointer: coarse), (max-width: 48rem) {
+		.chip {
+			height: 44px;
+		}
+	}
+
+	.group-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 20px;
+	}
+
+	.group-name {
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--text-color);
+	}
+
+	.role-pill {
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--calm-soft);
+		color: var(--calm-muted);
+		font-size: 12px;
+		font-weight: 500;
+	}
+
+	.role-pill.owner {
+		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
+	}
+
+	.invite {
+		margin-bottom: 24px;
+	}
+
+	/* A dashed "ticket" on the soft tint: the code reads as the thing to share. */
+	.ticket {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px 16px;
+		padding: 14px 16px;
+		border: 1.5px dashed var(--calm-border);
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--calm-soft) 55%, var(--container-bg));
+	}
+
+	.ticket-code {
+		min-width: 0;
+	}
+
+	.ticket-code .section-label {
+		margin-bottom: 4px;
+	}
+
+	.code {
+		display: block;
+		color: var(--text-color);
+		font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+		font-size: 20px;
+		font-weight: 600;
+		letter-spacing: 0.14em;
+		overflow-wrap: anywhere;
+	}
+
+	.ticket-actions {
+		display: flex;
+		gap: 8px;
+	}
+
+	.chip svg {
+		width: 15px;
+		height: 15px;
+	}
+
+	.chip {
+		gap: 6px;
+	}
+
+	/* Copy is the main action (accent tint with a matching ring); Link is outlined
+	   to pair with it. */
+	.chip.primary {
+		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--add-item-color) 35%, var(--container-bg));
+		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
+	}
+
+	.chip.primary:hover:not(:disabled) {
+		background: color-mix(
+			in srgb,
+			var(--add-item-color) calc(var(--tint-pct) + 8%),
+			var(--container-bg)
+		);
+	}
+
+	.chip.paired {
+		background: var(--container-bg);
+		box-shadow: inset 0 0 0 1px var(--calm-border);
+	}
+
+	.chip.paired:hover:not(:disabled) {
+		background: var(--calm-soft);
+	}
+
+	.invite-foot {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-top: 6px;
+	}
+
+	.invite-hint {
+		margin: 0;
+		font-size: 12.5px;
+		color: var(--calm-muted);
+	}
+
+	/* Grey initials, like the navbar's profile button. */
+	.avatar {
+		display: grid;
+		flex-shrink: 0;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		border-radius: 50%;
+		background: var(--calm-soft);
+		color: var(--text-color);
+		font-size: 11.5px;
+		font-weight: 600;
+	}
+
+	.member-id {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.member-name {
+		overflow: hidden;
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--text-color);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.member-role {
+		font-size: 12.5px;
+		color: var(--calm-muted);
+		text-transform: capitalize;
+	}
+
+	.leave-row {
+		margin-top: 20px;
+	}
+
+	@media (max-width: 48rem) {
+		.code {
+			font-size: 18px;
+		}
+
+		.ticket-actions {
+			flex: 1;
+		}
+
+		.ticket-actions .chip {
+			flex: 1;
+		}
 	}
 </style>

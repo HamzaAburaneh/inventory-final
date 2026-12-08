@@ -35,7 +35,6 @@
 		<span
 			class="stock-chip empty"
 			data-location={emptyLocation}
-			{@attach tooltip('No stock in any location')}
 			in:fade={{ duration: ms(200), delay: ms(120) }}
 		>
 			<Icon name={getStorageTypeIcon(emptyLocation)} size={13} class="chip-icon" />
