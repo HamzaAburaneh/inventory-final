@@ -27,6 +27,15 @@ that location first; any other column sort wins outright (`sortForDisplay` in `i
 On phones, Manage Items shows compact rows that open an item sheet (count is read-only
 there), with a sort menu that adds "Running low first" (`lowFirst`). The summary's
 "running low" link (and the phone's low button) filters to low-stock items.
+Adjust Stock shows a location line only when it holds stock, was changed or opened this
+visit, or is the starting location of an empty item; another allowed location opens through
+its "+ Location" link or receives stock by Transfer. A single-item reset confirms inline on
+the row and has no undo; Reset all keeps its confirm dialog. Each reset control shows only
+when there is stock to reset (the row's item, or any item for Reset all). Adjust Stock rows hold their
+order and membership until the next sort, filter, search or page change: a row that a +/−
+moves out of the active sort or status/location filter stays where it is until then. A
+single-item reset re-sorts once it shows 0, so its row glides (a vertical-only FLIP `animate:`) to its new
+place, or fades out of a filter or page it no longer belongs on.
 Duplicate cleanup is implemented as reviewed maintenance tooling with no merge UI.
 Seven cold freezer/fridge pairs were merged live on 2026-09-22, and 54 of their 2026
 freezer/fridge moves were confirmed as historical transfers. Split moves and unpaired

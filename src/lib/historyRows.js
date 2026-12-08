@@ -95,3 +95,37 @@ export function historyStockAfter(transaction) {
 	const next = Number(transaction.newCount);
 	return Number.isFinite(next) ? next : null;
 }
+
+/**
+ * Email → display name for a group's members, for showing who made a row.
+ * Members who never set a name were saved with their email as the name; those
+ * are left out so the row falls back like any unknown author.
+ * @param {Array<{ displayName?: string, email?: string }>} members
+ * @returns {Map<string, string>} Keyed by lower-case email.
+ */
+export function memberNames(members) {
+	/** @type {Map<string, string>} */
+	const names = new Map();
+	for (const member of members) {
+		const email = member.email?.trim().toLowerCase();
+		const name = member.displayName?.trim();
+		if (email && name && !name.includes('@')) names.set(email, name);
+	}
+	return names;
+}
+
+/**
+ * Who made a row, as shown on the History page: the member's name when known,
+ * otherwise the part of the email before the @. The stored value is untouched.
+ * @param {string} user - The row's `user` field (usually an email).
+ * @param {Map<string, string>} names - From memberNames.
+ * @returns {string} The label to show.
+ */
+export function personLabel(user, names) {
+	if (!user) return '—';
+	const key = user.trim().toLowerCase();
+	const name = names.get(key);
+	if (name) return name;
+	const at = key.indexOf('@');
+	return at > 0 ? user.trim().slice(0, at) : user;
+}

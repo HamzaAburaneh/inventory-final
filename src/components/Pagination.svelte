@@ -4,7 +4,7 @@
 	import { tick } from 'svelte';
 
 	// `compact` renders a condensed single-row pager ("1 / 11" + inline per-page)
-	// that never stacks on mobile — used by the Adjust Stock footer.
+	// that never stacks on mobile.
 	// `variant="calm"` (Manage Items) keeps the quiet desktop look and, on phones,
 	// becomes one row: a soft tray with raised ‹ › keys and a "Rows 10" picker.
 	let { store, compact = false, variant = 'default' } = $props();

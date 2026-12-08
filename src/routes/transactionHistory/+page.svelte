@@ -9,11 +9,15 @@
 	} from '../../lib/transactionHistory';
 	import HistoryTable from '../../components/HistoryTable.svelte';
 	import HistoryTypeIcon from '../../components/HistoryTypeIcon.svelte';
-	import { formatSigned } from '../../lib/historyRows.js';
+	import { formatSigned, memberNames } from '../../lib/historyRows.js';
+	import { listMembers } from '../../lib/groups.js';
+	import { groupStore } from '../../stores/groupStore.js';
+	import { authStore } from '../../stores/authStore.js';
 	import { isInventoryMovement } from '../../lib/stockHistory.js';
 	import TableSkeleton from '../../components/TableSkeleton.svelte';
 	import Pagination from '../../components/Pagination.svelte';
 	import SearchBar from '../../components/SearchBar.svelte';
+	import { slidingIndicator } from '../../lib/slidingIndicator.js';
 	import { getPaginationStore } from '../../stores/paginationStore';
 	import { createSearchState } from '../../lib/runes/search.svelte.js';
 	import { createSeasonHistory } from '../../lib/runes/seasonHistory.svelte.js';
@@ -68,6 +72,21 @@
 		{ value: 'stockTransfer', label: 'Transfers', kind: 'transfer' },
 		{ value: 'vendorMovement', label: 'Vendors', kind: 'vendor' }
 	];
+
+	// The type tray's highlight glides to the pressed type, in that type's colour.
+	/** @type {Record<string, string>} */
+	const TYPE_ACCENTS = {
+		add: 'var(--event-add)',
+		remove: 'var(--event-remove)',
+		created: 'var(--event-create)',
+		deleted: 'var(--calm-muted)',
+		transfer: 'var(--event-transfer)',
+		vendor: 'var(--event-vendor)'
+	};
+	const typeAccent = $derived(
+		TYPE_ACCENTS[typeFilters.find((option) => option.value === typeFilter)?.kind ?? ''] ??
+			'var(--add-item-color)'
+	);
 
 	const pageFade = $derived({ duration: prefersReducedMotion.current ? 0 : 220 });
 
@@ -134,6 +153,33 @@
 		const startIndex = ($currentPage - 1) * $itemsPerPage;
 		const endIndex = startIndex + $itemsPerPage;
 		return sortedTransactions.slice(startIndex, endIndex);
+	});
+
+	// Members' names, so the By column shows a name instead of an email. Loaded
+	// once per workspace; if it fails the rows fall back to the email's name part.
+	/** @type {Map<string, string>} */
+	let groupNames = $state(new Map());
+	$effect(() => {
+		const groupId = $groupStore.groupId;
+		if (!groupId) return;
+		let cancelled = false;
+		listMembers(groupId)
+			.then((members) => {
+				if (!cancelled) groupNames = memberNames(members);
+			})
+			.catch((error) => console.error('Failed to load member names:', error));
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	// The signed-in user's current profile name wins over the one saved at join.
+	const names = $derived.by(() => {
+		const me = $authStore;
+		if (!me?.email || !me.displayName?.trim()) return groupNames;
+		const merged = new Map(groupNames);
+		merged.set(me.email.toLowerCase(), me.displayName.trim());
+		return merged;
 	});
 
 	const startSubscription = () => history.show({ year: selectedYear, filter: typeFilter });
@@ -404,116 +450,52 @@
 			</p>
 		{/if}
 
-		<div class="board" in:fade|global={pageFade}>
-			<div class="toolbar">
-				<div class="toolbar-search">
-					<SearchBar
-						variant="calm"
-						placeholder="Search items"
-						searchValue={searchTermValue}
-						onSearch={handleSearch}
-						onClear={handleClear}
-					/>
-				</div>
-				<div class="type-filter" role="group" aria-label="Filter by change type">
-					{#each typeFilters as option (option.value)}
-						<button
-							type="button"
-							class="type-btn"
-							data-kind={option.kind || 'all'}
-							aria-pressed={typeFilter === option.value}
-							onclick={() => setTypeFilter(option.value)}
-						>
-							{#if option.kind}
-								<span class="type-btn-icon"><HistoryTypeIcon kind={option.kind} size={14} /></span>
-							{/if}
-							{option.label}
-						</button>
-					{/each}
-				</div>
-				<div class="toolbar-end">
-					<div class="season-select" bind:this={seasonEl}>
-						<button
-							type="button"
-							class={['season-trigger', { open: seasonOpen }]}
-							aria-haspopup="listbox"
-							aria-expanded={seasonOpen}
-							aria-label={`Season: ${selectedYear}`}
-							onclick={() => (seasonOpen = !seasonOpen)}
-							onkeydown={onTriggerKeydown}
-						>
-							<svg
-								class="muted-icon"
-								width="15"
-								height="15"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-								><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4"
-								></path><path d="M8 3v4"></path><path d="M3 11h18"></path></svg
-							>
-							<span>{selectedYear} season</span>
-							<svg
-								class="muted-icon chevron"
-								width="12"
-								height="12"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg
-							>
-						</button>
-						{#if seasonOpen}
-							<div
-								class="season-list"
-								role="listbox"
-								aria-label="Season"
-								transition:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }}
-							>
-								{#each yearOptions as year (year)}
-									<button
-										type="button"
-										role="option"
-										class={['season-option', { selected: year === selectedYear }]}
-										aria-selected={year === selectedYear}
-										data-season={year}
-										onclick={() => chooseYear(year)}
-										onkeydown={onOptionKeydown}
-									>
-										<span>{year} season</span>
-										{#if year === selectedYear}
-											<svg
-												width="14"
-												height="14"
-												viewBox="0 0 24 24"
-												fill="none"
-												stroke="currentColor"
-												stroke-width="2.4"
-												stroke-linecap="round"
-												stroke-linejoin="round"
-												aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg
-											>
-										{/if}
-									</button>
-								{/each}
-							</div>
-						{/if}
-					</div>
+		<div class="toolbar" in:fade|global={pageFade}>
+			<div class="toolbar-search">
+				<SearchBar
+					variant="calm"
+					placeholder="Search items"
+					searchValue={searchTermValue}
+					onSearch={handleSearch}
+					onClear={handleClear}
+				/>
+			</div>
+			<div
+				class="type-filter"
+				role="group"
+				aria-label="Filter by change type"
+				style:--active-accent={typeAccent}
+				{@attach slidingIndicator('.type-btn[aria-pressed="true"]', typeFilter)}
+			>
+				<span class="tray-indicator" data-sliding-indicator aria-hidden="true"></span>
+				{#each typeFilters as option (option.value)}
 					<button
 						type="button"
-						class="sort-btn"
-						onclick={toggleSort}
-						aria-label={sortNewest
-							? 'Sorted newest first. Switch to oldest first'
-							: 'Sorted oldest first. Switch to newest first'}
+						class="type-btn"
+						data-kind={option.kind || 'all'}
+						aria-pressed={typeFilter === option.value}
+						onclick={() => setTypeFilter(option.value)}
+					>
+						{#if option.kind}
+							<span class="type-btn-icon"><HistoryTypeIcon kind={option.kind} size={14} /></span>
+						{/if}
+						{option.label}
+					</button>
+				{/each}
+			</div>
+			<div class="toolbar-end">
+				<div class="season-select" bind:this={seasonEl}>
+					<button
+						type="button"
+						class={['season-trigger', { open: seasonOpen }]}
+						aria-haspopup="listbox"
+						aria-expanded={seasonOpen}
+						aria-label={`Season: ${selectedYear}`}
+						onclick={() => (seasonOpen = !seasonOpen)}
+						onkeydown={onTriggerKeydown}
 					>
 						<svg
-							class={['muted-icon', { flipped: !sortNewest }]}
+							class="muted-icon"
 							width="15"
 							height="15"
 							viewBox="0 0 24 24"
@@ -521,32 +503,103 @@
 							stroke="currentColor"
 							stroke-width="2"
 							stroke-linecap="round"
+							stroke-linejoin="round"
 							aria-hidden="true"
-							><path d="M3 6h18"></path><path d="M6 12h12"></path><path d="M10 18h4"></path></svg
+							><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4"></path><path
+								d="M8 3v4"
+							></path><path d="M3 11h18"></path></svg
 						>
-						{sortNewest ? 'Newest first' : 'Oldest first'}
+						<span>{selectedYear} season</span>
+						<svg
+							class="muted-icon chevron"
+							width="12"
+							height="12"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg
+						>
 					</button>
+					{#if seasonOpen}
+						<div
+							class="season-list"
+							role="listbox"
+							aria-label="Season"
+							transition:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }}
+						>
+							{#each yearOptions as year (year)}
+								<button
+									type="button"
+									role="option"
+									class={['season-option', { selected: year === selectedYear }]}
+									aria-selected={year === selectedYear}
+									data-season={year}
+									onclick={() => chooseYear(year)}
+									onkeydown={onOptionKeydown}
+								>
+									<span>{year} season</span>
+									{#if year === selectedYear}
+										<svg
+											width="14"
+											height="14"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2.4"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg
+										>
+									{/if}
+								</button>
+							{/each}
+						</div>
+					{/if}
 				</div>
+				<button
+					type="button"
+					class="sort-btn"
+					onclick={toggleSort}
+					aria-label={sortNewest
+						? 'Sorted newest first. Switch to oldest first'
+						: 'Sorted oldest first. Switch to newest first'}
+				>
+					<svg
+						class={['muted-icon', { flipped: !sortNewest }]}
+						width="15"
+						height="15"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+						><path d="M3 6h18"></path><path d="M6 12h12"></path><path d="M10 18h4"></path></svg
+					>
+					{sortNewest ? 'Newest first' : 'Oldest first'}
+				</button>
 			</div>
-
-			<section class="history-card" aria-label="Records">
-				{#if history.received && filteredTransactions.length === 0}
-					<p class="empty-state">No records match.</p>
-				{:else}
-					<HistoryTable
-						transactions={paginatedTransactions}
-						{dayCounts}
-						{viewKey}
-						{sortNewest}
-						onToggleSort={toggleSort}
-						onPickItem={pickItem}
-					/>
-				{/if}
-				<div class="pagination-row">
-					<Pagination store={paginationStore} variant="calm" />
-				</div>
-			</section>
 		</div>
+
+		<section class="history-card" aria-label="Records" in:fade|global={pageFade}>
+			{#if history.received && filteredTransactions.length === 0}
+				<p class="empty-state">No records match.</p>
+			{:else}
+				<HistoryTable
+					transactions={paginatedTransactions}
+					{dayCounts}
+					{viewKey}
+					{sortNewest}
+					onToggleSort={toggleSort}
+					onPickItem={pickItem}
+					{names}
+				/>
+			{/if}
+			<div class="pagination-row">
+				<Pagination store={paginationStore} variant="calm" />
+			</div>
+		</section>
 	</div>
 {/if}
 
@@ -619,6 +672,11 @@
 	.info-tip {
 		position: relative;
 		display: inline-flex;
+		align-items: center;
+		align-self: center;
+		/* The global button min-height (touch target) made this 44px tall, which
+		   lifted the icon above the line of text. */
+		min-height: 0;
 		margin-left: 2px;
 		padding: 0;
 		border: 0;
@@ -732,31 +790,24 @@
 		cursor: pointer;
 	}
 
-	/* The toolbar and the records card read as one card on desktop. */
-	.board {
-		display: flex;
-		flex-direction: column;
-	}
-
+	/* Toolbar: like Manage Items, it stands on the page above the records card. */
 	.toolbar {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
-		padding: 14px 16px;
-		background: var(--container-bg);
-		border: 1px solid var(--calm-border);
-		border-bottom-color: var(--calm-border);
-		border-radius: 14px 14px 0 0;
 	}
 
 	.toolbar-search {
-		flex: 0 1 260px;
-		min-width: 200px;
+		flex: 1 1 240px;
+		min-width: min(240px, 100%);
+		max-width: 420px;
 	}
 
-	/* Type filter: a soft tray; the pressed type takes its colour's tint. */
+	/* Type filter: the Manage Items location tray; the pressed type takes its
+	   colour's tint, carried by a highlight that glides between types. */
 	.type-filter {
+		position: relative;
 		display: inline-flex;
 		flex-wrap: wrap;
 		gap: 2px;
@@ -765,15 +816,45 @@
 		background: var(--calm-soft);
 	}
 
+	.tray-indicator {
+		position: absolute;
+		top: 0;
+		left: 0;
+		z-index: 0;
+		opacity: 0;
+		pointer-events: none;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--active-accent) var(--tint-pct), var(--container-bg));
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--active-accent) 35%, var(--container-bg));
+		transition:
+			transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+			width 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+			background-color 200ms ease-out,
+			box-shadow 200ms ease-out,
+			opacity 160ms ease;
+	}
+
+	.tray-indicator:not([data-ready]) {
+		transition: opacity 160ms ease;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tray-indicator {
+			transition: none;
+		}
+	}
+
 	.type-btn {
 		--kind: var(--add-item-color);
+		position: relative;
+		z-index: 1;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		gap: 6px;
 		height: 34px;
 		min-height: 0;
-		padding: 0 11px;
+		padding: 0 12px;
 		border: none;
 		border-radius: 8px;
 		background: transparent;
@@ -824,6 +905,19 @@
 		box-shadow: 0 0 0 1px color-mix(in srgb, var(--kind) 35%, var(--container-bg));
 	}
 
+	/* Pressing keeps the tray's soft hover, so no darker flash before the
+	   highlight arrives. */
+	.type-btn:active:not([aria-pressed='true']) {
+		background: color-mix(in srgb, var(--text-color) 5%, var(--calm-soft));
+	}
+
+	/* Once the highlight has landed (slidingIndicator sets [data-gliding]) it
+	   draws the pressed fill, so the button drops its own. */
+	.type-filter:global([data-gliding]) .type-btn[aria-pressed='true'] {
+		background: transparent;
+		box-shadow: none;
+	}
+
 	.type-btn:focus {
 		outline: none;
 	}
@@ -853,16 +947,20 @@
 		height: 40px;
 		min-height: 0;
 		padding: 0 12px;
-		border: 1px solid var(--calm-border);
+		/* The search box's soft borderless fill, so the toolbar reads as one set. */
+		border: 1px solid transparent;
 		border-radius: 10px;
-		background: var(--container-bg);
-		color: var(--text-color);
+		background: var(--calm-soft);
+		/* Muted like the tray's unpressed types; full text colour on hover/open. */
+		color: var(--calm-muted);
 		font: inherit;
 		font-size: 13px;
 		font-weight: 500;
 		white-space: nowrap;
 		cursor: pointer;
-		transition: background-color 0.15s ease-out;
+		transition:
+			background-color 0.15s ease-out,
+			border-color 0.15s ease-out;
 	}
 
 	/* Fixed width, so "Oldest first" (narrower) doesn't shift the season button. */
@@ -873,7 +971,18 @@
 	.season-trigger:hover,
 	.season-trigger.open,
 	.sort-btn:hover {
-		background: var(--calm-soft);
+		color: var(--text-color);
+	}
+
+	.season-trigger:hover,
+	.sort-btn:hover {
+		background: color-mix(in srgb, var(--calm-muted) 8%, var(--calm-soft));
+	}
+
+	/* Open, it takes the focused search box's look: card fill, quiet grey edge. */
+	.season-trigger.open {
+		background: var(--container-bg);
+		border-color: color-mix(in srgb, var(--calm-muted) 45%, var(--calm-border));
 	}
 
 	.season-trigger:focus,
@@ -952,8 +1061,7 @@
 		flex-direction: column;
 		background: var(--container-bg);
 		border: 1px solid var(--calm-border);
-		border-top: none;
-		border-radius: 0 0 14px 14px;
+		border-radius: 12px;
 	}
 
 	.history-card :global(.table-wrapper) {
@@ -984,7 +1092,6 @@
 			padding-bottom: 16px;
 		}
 
-		.board,
 		.history-card {
 			flex: 1 1 auto;
 		}
@@ -1046,10 +1153,6 @@
 			display: none;
 		}
 
-		.board {
-			gap: 14px;
-		}
-
 		.toolbar {
 			display: contents;
 		}
@@ -1060,8 +1163,9 @@
 			position: sticky;
 			top: 61px;
 			z-index: 20;
-			/* The desktop 260px basis would be a height in this column. */
+			/* The desktop 240px basis would be a height in this column. */
 			flex: none;
+			max-width: none;
 			margin: -8px 0;
 			padding: 8px 0;
 			min-width: 0;
@@ -1071,26 +1175,9 @@
 				24px 0 0 var(--background-color);
 		}
 
-		/* Every type shows: the buttons wrap instead of scrolling sideways. */
+		/* Every type shows: the tray's buttons wrap instead of scrolling sideways. */
 		.type-filter {
 			display: flex;
-			gap: 6px;
-			padding: 0;
-			background: none;
-		}
-
-		.type-btn {
-			height: 40px;
-			padding: 0 12px;
-			border: 1px solid var(--calm-border);
-			border-radius: 999px;
-			background: var(--container-bg);
-			font-size: 13.5px;
-		}
-
-		.type-btn[aria-pressed='true'] {
-			border-color: color-mix(in srgb, var(--kind) 35%, var(--container-bg));
-			box-shadow: none;
 		}
 
 		.toolbar-end {
@@ -1116,8 +1203,6 @@
 		}
 
 		.history-card {
-			border-top: 1px solid var(--calm-border);
-			border-radius: 14px;
 			overflow: clip;
 		}
 

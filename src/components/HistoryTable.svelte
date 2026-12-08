@@ -11,7 +11,8 @@
 		historyChange,
 		historyKind,
 		historyLabel,
-		historyStockAfter
+		historyStockAfter,
+		personLabel
 	} from '../lib/historyRows.js';
 
 	// One page of the History ledger: a table on desktop, cards on phones, both
@@ -24,7 +25,8 @@
 		viewKey = '',
 		sortNewest = true,
 		onToggleSort,
-		onPickItem
+		onPickItem,
+		names = new Map()
 	} = $props();
 
 	// Rows the desktop box always shows without scrolling (the default page size).
@@ -305,7 +307,9 @@
 								<td class={['num', 'after', { zero: row.after === 0, none: row.after === null }]}
 									>{row.after ?? '—'}</td
 								>
-								<td class="by" title={row.transaction.user}>{row.transaction.user}</td>
+								<td class="by" title={row.transaction.user}
+									>{personLabel(row.transaction.user, names)}</td
+								>
 							</tr>
 						{/each}
 					</tbody>
@@ -338,7 +342,9 @@
 							</div>
 							<div class="card-when">
 								{formatTime(row.transaction.timestamp)}<span class="dot" aria-hidden="true">·</span
-								><span class="card-user">{row.transaction.user}</span>
+								><span class="card-user" title={row.transaction.user}
+									>{personLabel(row.transaction.user, names)}</span
+								>
 							</div>
 						</div>
 						<div class="card-side">

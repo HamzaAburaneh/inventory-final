@@ -123,6 +123,27 @@ export function stockedFirst(items, location) {
 	return [...stocked, ...rest];
 }
 
+/**
+ * Where an item mainly sits, for grouping by storage: the location holding the
+ * most stock (a tie goes to the earlier of Freezer, Refrigerator, Dry Storage),
+ * or the starting location when the item is empty.
+ * @param {import('../types.js').Item} item Item.
+ * @returns {number} Index into STORAGE_LOCATIONS; invalid items get the length, so they sort last.
+ */
+export function mainStockLocationIndex(item) {
+	const state = inspectItemStock(item);
+	if (state.error) return STORAGE_LOCATIONS.length;
+	let main = state.storageType;
+	let most = 0;
+	for (const key of state.locations) {
+		if (state.stockByStorage[key] > most) {
+			main = key;
+			most = state.stockByStorage[key];
+		}
+	}
+	return STORAGE_LOCATIONS.indexOf(main);
+}
+
 /** @param {object} item Item. @returns {string} Stable location sort key. */
 export function stockLocationSortKey(item) {
 	const state = inspectItemStock(item);
