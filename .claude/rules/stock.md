@@ -49,7 +49,8 @@ current Firestore stock. Starting at 10, another device removing 2 followed by a
 addition of 5 finishes at 13. Immutable operation receipts prevent duplicate application.
 Web Locks coordinate tabs. Set/reset/delete compare balances and revision, including
 prior pending actions; conflicts require refreshed confirmation. Screens show confirmed
-balances with pending actions separately. Use a current browser with IndexedDB/Web Locks.
+balances with pending actions separately. Use a current browser with IndexedDB/Web Locks; Web Locks need a secure context
+(HTTPS or localhost), so test on a phone with `npm run dev:phone` (HTTPS dev server).
 
 ## Replay
 

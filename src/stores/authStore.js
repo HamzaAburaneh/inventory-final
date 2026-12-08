@@ -59,9 +59,20 @@ function createAuthStore() {
 	// and browser restart) and flips authReady so route guards know the real
 	// state. A stale hint (e.g. signed out in another tab) self-corrects the
 	// moment this fires, and the cookie is rewritten to match.
+	// On the dev server, a signed-out first load tries the `.env.local` dev account
+	// (src/lib/devAutoLogin.js) before reporting ready, so the route guards don't
+	// bounce to /login first. Production builds drop this branch entirely.
+	let triedDevLogin = false;
+
 	function init() {
 		if (unsubscribe) return;
-		unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+		unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+			if (import.meta.env.DEV && !firebaseUser && !triedDevLogin) {
+				triedDevLogin = true;
+				const { devAutoLogin } = await import('../lib/devAutoLogin.js');
+				// Signing in fires this listener again with the user.
+				if (await devAutoLogin(auth)) return;
+			}
 			set(firebaseUser);
 			writeAuthHint(firebaseUser);
 			authReady.set(true);
@@ -82,6 +93,10 @@ function createAuthStore() {
 	async function logout() {
 		try {
 			const synced = browser && (await writesAreSynced());
+			if (import.meta.env.DEV) {
+				const { pauseDevAutoLogin } = await import('../lib/devAutoLogin.js');
+				pauseDevAutoLogin();
+			}
 			await signOut(auth);
 			set(null);
 			writeAuthHint(null);

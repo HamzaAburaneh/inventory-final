@@ -30,3 +30,7 @@ active group.
   have no stock balances of their own. Booth colors must be `#rrggbb`.
 - Explicit sign-out clears the Firestore cache (only after pending writes sync) and reloads;
   the stock-action queue is kept.
+- On the dev server only, a signed-out load on localhost or a private LAN address signs in the account from
+  `VITE_DEV_LOGIN_EMAIL`/`VITE_DEV_LOGIN_PASSWORD` in `.env.local`
+  (`src/lib/devAutoLogin.js`, imported only under `import.meta.env.DEV`). Sign-out skips
+  it for the next load only.
