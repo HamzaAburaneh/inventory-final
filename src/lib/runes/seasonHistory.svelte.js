@@ -1,5 +1,5 @@
 import { createSeasonHistoryFeed } from '../transactions';
-import { isMissingIndexError } from '../transactionHistory';
+import { currentSeasonYear, isMissingIndexError } from '../transactionHistory';
 import { authStore } from '../../stores/authStore';
 import { groupStore } from '../../stores/groupStore';
 
@@ -18,6 +18,7 @@ import { groupStore } from '../../stores/groupStore';
  *   readonly received: boolean,
  *   readonly indexPending: boolean,
  *   readonly loadFailed: boolean,
+ *   readonly started: boolean,
  *   show: function({ year: number, filter?: string }): void,
  *   stop: function(): void,
  *   reset: function(): void
@@ -37,6 +38,9 @@ export function createSeasonHistory() {
 	let loadFailed = $state(false);
 	/** @type {ReturnType<typeof createSeasonHistoryFeed> | null} */
 	let feed = null;
+	// Whether show() has run since the last reset, so a background preload never
+	// overrides the season or filter the page asked for.
+	let started = false;
 
 	const fail = (/** @type {boolean} */ missingIndex) => {
 		indexPending = missingIndex;
@@ -58,6 +62,9 @@ export function createSeasonHistory() {
 		get loadFailed() {
 			return loadFailed;
 		},
+		get started() {
+			return started;
+		},
 		/**
 		 * Point the feed at a season and filter. A new season re-queries; a new
 		 * filter narrows the loaded season at once, with no new read. The feed keeps
@@ -65,6 +72,7 @@ export function createSeasonHistory() {
 		 * @param {{ year: number, filter?: string }} options - The season and view filter.
 		 */
 		show(options) {
+			started = true;
 			// The rows on screen answer the previous query. Leave them visible so the
 			// list doesn't blank out mid-switch, but don't let `received` claim the new
 			// snapshot has landed.
@@ -95,6 +103,7 @@ export function createSeasonHistory() {
 		/** Close the listeners and drop the rows, so nothing from this scope can show in another. */
 		reset() {
 			feed?.stop();
+			started = false;
 			transactions = [];
 			received = false;
 			indexPending = false;
@@ -135,4 +144,76 @@ export function getSeasonHistory() {
 		}
 	});
 	return history;
+}
+
+const PRELOAD_DELAY_MS = 3000;
+
+/**
+ * Open History's season feed in the background shortly after a signed-in user's
+ * workspace is ready, once the browser is idle, so the first visit to History
+ * shows the season at once instead of waiting on the full read. It opens the
+ * page's default view (latest season, no type filter) and never touches a feed
+ * the page has already started. Call once, in the browser.
+ * @returns {function(): void} Stops watching and cancels a pending preload.
+ */
+export function preloadSeasonHistory() {
+	/** @type {string | null} */
+	let uid = null;
+	/** @type {string | null} */
+	let groupId = null;
+	/** @type {string | null} */
+	let scheduled = null;
+	/** @type {ReturnType<typeof setTimeout> | null} */
+	let timer = null;
+	/** @type {number | null} */
+	let idle = null;
+
+	const cancel = () => {
+		if (timer) clearTimeout(timer);
+		if (idle !== null && typeof cancelIdleCallback === 'function') cancelIdleCallback(idle);
+		timer = null;
+		idle = null;
+		scheduled = null;
+	};
+
+	const run = (/** @type {string} */ scope) => {
+		idle = null;
+		// The account or workspace changed while waiting: its own schedule runs.
+		if (scheduled !== scope) return;
+		const history = getSeasonHistory();
+		if (history.started) return;
+		history.show({ year: currentSeasonYear(), filter: '' });
+	};
+
+	// Re-checked on every auth or workspace change; one preload per scope.
+	const evaluate = () => {
+		const scope = uid && groupId ? `${uid}:${groupId}` : null;
+		if (scope === scheduled) return;
+		cancel();
+		if (!scope) return;
+		scheduled = scope;
+		timer = setTimeout(() => {
+			timer = null;
+			if (typeof requestIdleCallback === 'function') {
+				idle = requestIdleCallback(() => run(scope), { timeout: 5000 });
+			} else {
+				run(scope);
+			}
+		}, PRELOAD_DELAY_MS);
+	};
+
+	const stopAuth = authStore.subscribe((user) => {
+		uid = user?.uid ?? null;
+		evaluate();
+	});
+	const stopGroup = groupStore.subscribe((group) => {
+		groupId = group.status === 'ready' ? group.groupId : null;
+		evaluate();
+	});
+
+	return () => {
+		cancel();
+		stopAuth();
+		stopGroup();
+	};
 }

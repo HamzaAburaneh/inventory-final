@@ -18,11 +18,13 @@
 	import Pagination from '../../components/Pagination.svelte';
 	import SearchBar from '../../components/SearchBar.svelte';
 	import { slidingIndicator } from '../../lib/slidingIndicator.js';
+	import { tooltip } from '../../lib/tooltip.svelte.js';
 	import { getPaginationStore } from '../../stores/paginationStore';
 	import { createSearchState } from '../../lib/runes/search.svelte.js';
 	import { getSeasonHistory } from '../../lib/runes/seasonHistory.svelte.js';
 	import { itemStore } from '../../stores/itemStore';
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { fade } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 
@@ -187,6 +189,14 @@
 	const startSubscription = () => history.show({ year: selectedYear, filter: typeFilter });
 
 	onMount(() => {
+		// Links from Analytics open a season and an item's records:
+		// ?season=2026&item=Name. Read once; the page owns both afterwards.
+		const linkedSeason = Number(page.url.searchParams.get('season'));
+		if (Number.isInteger(linkedSeason) && linkedSeason > 0 && linkedSeason <= LATEST_SEASON) {
+			selectedYear = linkedSeason;
+		}
+		const linkedItem = page.url.searchParams.get('item');
+		if (linkedItem) search.setTerm(linkedItem);
 		startSubscription();
 		try {
 			// Names merged pairs after their current product; without it they fall
@@ -379,10 +389,10 @@
 				<p class="summary">
 					<span class="summary-count">
 						{#if searchTermValue || typeFilter}
-							{filteredTransactions.length.toLocaleString()} of {history.transactions.length.toLocaleString()}
+							{filteredTransactions.length} of {history.transactions.length}
 							records in the {selectedYear} season
 						{:else}
-							{history.transactions.length.toLocaleString()}
+							{history.transactions.length}
 							{history.transactions.length === 1 ? 'record' : 'records'} in the {selectedYear} season
 						{/if}
 					</span>
@@ -420,7 +430,7 @@
 			</div>
 			<button
 				type="button"
-				class="export-btn"
+				class="export-btn export-btn--head"
 				onclick={exportCsv}
 				disabled={sortedTransactions.length === 0}
 			>
@@ -436,7 +446,7 @@
 					aria-hidden="true"
 					><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg
 				>
-				Export<span class="csv-word">&nbsp;CSV</span>
+				Export
 			</button>
 		</header>
 
@@ -580,6 +590,30 @@
 						><path d="M3 6h18"></path><path d="M6 12h12"></path><path d="M10 18h4"></path></svg
 					>
 					{sortNewest ? 'Newest first' : 'Oldest first'}
+				</button>
+				<!-- Icon-only so the full toolbar still fits one desktop row; phones use the
+				     header copy above. -->
+				<button
+					type="button"
+					class="export-btn export-btn--bar"
+					aria-label="Export CSV"
+					{@attach tooltip('Export CSV')}
+					onclick={exportCsv}
+					disabled={sortedTransactions.length === 0}
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+						><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"
+						></path></svg
+					>
 				</button>
 			</div>
 		</div>
@@ -736,8 +770,9 @@
 		padding: 0 16px 0 14px;
 		border: none;
 		border-radius: 10px;
-		background: var(--add-item-color);
-		color: var(--add-item-on);
+		/* Manage Items' soft accent tint (.add-btn), not a solid fill. */
+		background: color-mix(in srgb, var(--add-item-color) var(--tint-pct), var(--container-bg));
+		color: color-mix(in srgb, var(--add-item-color) var(--shade-pct), var(--shade-base));
 		font: inherit;
 		font-size: 14px;
 		font-weight: 500;
@@ -749,7 +784,23 @@
 	}
 
 	.export-btn:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--add-item-color) 88%, var(--shade-base));
+		background: color-mix(
+			in srgb,
+			var(--add-item-color) calc(var(--tint-pct) + 8%),
+			var(--container-bg)
+		);
+	}
+
+	/* Desktop: the toolbar's square icon button; the header copy is for phones. */
+	.export-btn--head {
+		display: none;
+	}
+
+	.export-btn--bar {
+		flex: none;
+		justify-content: center;
+		width: 40px;
+		padding: 0;
 	}
 
 	.export-btn:active:not(:disabled) {
@@ -1158,12 +1209,13 @@
 			transform: none;
 		}
 
-		.export-btn {
+		.export-btn--head {
+			display: inline-flex;
 			flex: none;
 			height: 44px;
 		}
 
-		.csv-word {
+		.export-btn--bar {
 			display: none;
 		}
 

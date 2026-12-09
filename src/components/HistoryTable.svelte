@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { MediaQuery } from 'svelte/reactivity';
 	import Icon from './Icon.svelte';
 	import HistoryTypeIcon from './HistoryTypeIcon.svelte';
 	import { transactionDayKey } from '../lib/transactionHistory';
@@ -60,8 +61,30 @@
 		return transaction.location ? [transaction.location] : [];
 	}
 
+	// Only the layout that matches the screen is built (the CSS breakpoint below
+	// still hides the other while the query settles), so "All" rows per page
+	// doesn't build every row twice.
+	const phone = new MediaQuery('max-width: 48rem', false);
+
+	// Long pages ("All" is a whole season) are added in chunks, one per frame,
+	// so the first screenful shows at once instead of after every row is built.
+	const FIRST_CHUNK = 60;
+	const CHUNK = 200;
+	let shown = $state(FIRST_CHUNK);
+	$effect.pre(() => {
+		void transactions;
+		shown = FIRST_CHUNK;
+	});
+	$effect(() => {
+		if (shown >= transactions.length) return;
+		const frame = requestAnimationFrame(() => {
+			shown += CHUNK;
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+
 	// Rows grouped by calendar day, in the page's order, each with what it shows.
-	const groups = $derived.by(() => {
+	const allGroups = $derived.by(() => {
 		const out = [];
 		const byKey = new Map();
 		let index = 0;
@@ -88,6 +111,20 @@
 		}
 		// Without counts from the page, a day reports the rows it has here.
 		for (const group of out) group.total ||= group.rows.length;
+		return out;
+	});
+
+	// The groups as far as `shown` rows. Whole groups keep their identity, so
+	// each new chunk only adds rows instead of touching the ones already built.
+	const groups = $derived.by(() => {
+		if (shown >= transactions.length) return allGroups;
+		const out = [];
+		let left = shown;
+		for (const group of allGroups) {
+			if (left <= 0) break;
+			out.push(group.rows.length <= left ? group : { ...group, rows: group.rows.slice(0, left) });
+			left -= group.rows.length;
+		}
 		return out;
 	});
 
@@ -174,10 +211,12 @@
 		if (i >= ANIMATED_ROWS) return { y: 0, opacity: 0, duration: 0, delay: 0, wash: 0 };
 		if (!mounted) {
 			return {
+				// Tight stagger: a 10-row page has fully risen by ~0.38 s, so
+				// opening History feels as quick as the other pages.
 				y: 10,
 				opacity: 0,
-				duration: motionDuration(260, reduce),
-				delay: reduce ? 0 : Math.min(i * 45, 450),
+				duration: motionDuration(220, reduce),
+				delay: reduce ? 0 : Math.min(i * 18, 160),
 				wash: 0
 			};
 		}
@@ -252,114 +291,119 @@
 	>
 {/snippet}
 
-<div class="table-wrapper">
-	<div class="table-scroll" {@attach fitRows}>
-		<table class="history-table">
-			<thead>
-				<tr>
-					<th class="time-col" aria-sort={sortNewest ? 'descending' : 'ascending'}>
-						<button type="button" class="sort-btn" onclick={() => onToggleSort?.()}>
-							Time
-							<svg
-								class={['sort-chevron', { up: !sortNewest }]}
-								width="12"
-								height="12"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2.25"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg
-							>
-						</button>
-					</th>
-					<th class="item-col">Item</th>
-					<th class="type-col">Type</th>
-					<th class="loc-col">Location</th>
-					<th class="num change-col">Change</th>
-					<th class="num after-col">Stock after</th>
-					<th class="by-col">By</th>
-				</tr>
-			</thead>
-			{#key viewKey}
-				{#each groups as group (group.key)}
-					<tbody>
-						<tr class="day-row">
-							<th colspan="7" scope="colgroup" class="day-cell">
-								{group.label}
-								<span class="day-count"
-									>{group.total} {group.total === 1 ? 'record' : 'records'}</span
+{#if !phone.current}
+	<div class="table-wrapper">
+		<div class="table-scroll" {@attach fitRows}>
+			<table class="history-table">
+				<thead>
+					<tr>
+						<th class="time-col" aria-sort={sortNewest ? 'descending' : 'ascending'}>
+							<button type="button" class="sort-btn" onclick={() => onToggleSort?.()}>
+								Time
+								<svg
+									class={['sort-chevron', { up: !sortNewest }]}
+									width="12"
+									height="12"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2.25"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg
 								>
-							</th>
-						</tr>
-						{#each group.rows as row (row.transaction.id)}
-							<tr class="row" in:rowRise|global={rowIn(row.index)}>
-								<td class="time">{formatTime(row.transaction.timestamp)}</td>
-								<td class="item">{@render itemButton(row)}</td>
-								<td>
+							</button>
+						</th>
+						<th class="item-col">Item</th>
+						<th class="type-col">Type</th>
+						<th class="loc-col">Location</th>
+						<th class="num change-col">Change</th>
+						<th class="num after-col">Stock after</th>
+						<th class="by-col">By</th>
+					</tr>
+				</thead>
+				{#key viewKey}
+					{#each groups as group (group.key)}
+						<tbody>
+							<tr class="day-row">
+								<th colspan="7" scope="colgroup" class="day-cell">
+									{group.label}
+									<span class="day-count"
+										>{group.total} {group.total === 1 ? 'record' : 'records'}</span
+									>
+								</th>
+							</tr>
+							{#each group.rows as row (row.transaction.id)}
+								<tr class="row" in:rowRise|global={rowIn(row.index)}>
+									<td class="time">{formatTime(row.transaction.timestamp)}</td>
+									<td class="item">{@render itemButton(row)}</td>
+									<td>
+										<span class="type" data-kind={row.kind}>
+											<span class="type-icon"><HistoryTypeIcon kind={row.kind} /></span>
+											<span class="type-label">{row.label}</span>
+										</span>
+									</td>
+									<td>{@render locationTags(row)}</td>
+									<td class={['num', 'change', row.change.tone]}>{row.change.text}</td>
+									<td class={['num', 'after', { zero: row.after === 0, none: row.after === null }]}
+										>{row.after ?? '—'}</td
+									>
+									<td class="by" {@attach tooltip(row.transaction.user)}
+										>{personLabel(row.transaction.user, names)}</td
+									>
+								</tr>
+							{/each}
+						</tbody>
+					{/each}
+				{/key}
+			</table>
+		</div>
+	</div>
+{/if}
+
+<!-- Phones: the same rows as cards, under a day row that pins below the
+     page's sticky search box. -->
+{#if phone.current}
+	<div class="cards">
+		{#key viewKey}
+			{#each groups as group (group.key)}
+				<section class="card-group" aria-label={group.label}>
+					<h2 class="card-day">
+						{group.label}
+						<span class="day-count">{group.total} {group.total === 1 ? 'record' : 'records'}</span>
+					</h2>
+					{#each group.rows as row (row.transaction.id)}
+						<div class="card" in:rowRise|global={rowIn(row.index)}>
+							<div class="card-main">
+								{@render itemButton(row)}
+								<div class="card-meta">
 									<span class="type" data-kind={row.kind}>
 										<span class="type-icon"><HistoryTypeIcon kind={row.kind} /></span>
 										<span class="type-label">{row.label}</span>
 									</span>
-								</td>
-								<td>{@render locationTags(row)}</td>
-								<td class={['num', 'change', row.change.tone]}>{row.change.text}</td>
-								<td class={['num', 'after', { zero: row.after === 0, none: row.after === null }]}
-									>{row.after ?? '—'}</td
-								>
-								<td class="by" {@attach tooltip(row.transaction.user)}
-									>{personLabel(row.transaction.user, names)}</td
-								>
-							</tr>
-						{/each}
-					</tbody>
-				{/each}
-			{/key}
-		</table>
+									{@render locationTags(row)}
+								</div>
+								<div class="card-when">
+									{formatTime(row.transaction.timestamp)}<span class="dot" aria-hidden="true"
+										>·</span
+									><span class="card-user" {@attach tooltip(row.transaction.user)}
+										>{personLabel(row.transaction.user, names)}</span
+									>
+								</div>
+							</div>
+							<div class="card-side">
+								<span class={['change', row.change.tone]}>{row.change.text}</span>
+								{#if row.after !== null}
+									<span class="left">{row.after} left</span>
+								{/if}
+							</div>
+						</div>
+					{/each}
+				</section>
+			{/each}
+		{/key}
 	</div>
-</div>
-
-<!-- Phones: the same rows as cards, under a day row that pins below the
-     page's sticky search box. -->
-<div class="cards">
-	{#key viewKey}
-		{#each groups as group (group.key)}
-			<section class="card-group" aria-label={group.label}>
-				<h2 class="card-day">
-					{group.label}
-					<span class="day-count">{group.total} {group.total === 1 ? 'record' : 'records'}</span>
-				</h2>
-				{#each group.rows as row (row.transaction.id)}
-					<div class="card" in:rowRise|global={rowIn(row.index)}>
-						<div class="card-main">
-							{@render itemButton(row)}
-							<div class="card-meta">
-								<span class="type" data-kind={row.kind}>
-									<span class="type-icon"><HistoryTypeIcon kind={row.kind} /></span>
-									<span class="type-label">{row.label}</span>
-								</span>
-								{@render locationTags(row)}
-							</div>
-							<div class="card-when">
-								{formatTime(row.transaction.timestamp)}<span class="dot" aria-hidden="true">·</span
-								><span class="card-user" {@attach tooltip(row.transaction.user)}
-									>{personLabel(row.transaction.user, names)}</span
-								>
-							</div>
-						</div>
-						<div class="card-side">
-							<span class={['change', row.change.tone]}>{row.change.text}</span>
-							{#if row.after !== null}
-								<span class="left">{row.after} left</span>
-							{/if}
-						</div>
-					</div>
-				{/each}
-			</section>
-		{/each}
-	{/key}
-</div>
+{/if}
 
 <style>
 	/* ── Desktop table ─────────────────────────── */

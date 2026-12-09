@@ -2,6 +2,7 @@
 	import Navbar from '../components/Navbar.svelte';
 	import OfflineIndicator from '../components/OfflineIndicator.svelte';
 	import { startStockQueue } from '../lib/stockActionQueue.js';
+	import { preloadSeasonHistory } from '../lib/runes/seasonHistory.svelte.js';
 	import VerifyEmailBanner from '../components/VerifyEmailBanner.svelte';
 	import Notification from '../components/Notification.svelte';
 	import Tooltip from '../components/Tooltip.svelte';
@@ -79,6 +80,8 @@
 
 	onMount(() => {
 		authStore.init();
+		// Warms History's season feed after sign-in so its first visit is instant.
+		return preloadSeasonHistory();
 	});
 
 	// Coordinated page transition. We fade the OUTGOING page out before committing
