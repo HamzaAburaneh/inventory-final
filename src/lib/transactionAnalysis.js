@@ -1,8 +1,9 @@
 import { preprocessStockHistory, annotateStockHistory } from './stockHistory';
 import { getStockHistoryReviews } from './stockReviews';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { collection, getDocs, query, where, orderBy, Timestamp } from 'firebase/firestore';
 import { requireActiveGroupId } from './activeGroup';
+import { fairWindowForYear } from './cneCalendar.js';
 
 /** @returns {import('firebase/firestore').CollectionReference} The active group's items collection. */
 function itemsCol() {
@@ -39,29 +40,49 @@ function transactionEvent(transaction) {
  */
 export async function fetchTransactionsInRange(startDate, endDate) {
 	const groupId = requireActiveGroupId();
-	const transactionsRef = collection(db, 'groups', groupId, 'transactions');
+	return movementRows(groupId, startDate, endDate, loadMovementContext(groupId));
+}
+
+/**
+ * The confirmed transfer reviews and item catalog that preprocessing needs.
+ * Start it once and pass it to several reads so they share it.
+ * @param {string} [groupId] - Group to read
+ * @returns {Promise<{ reviews: object[], items: object[] }>} Reviews and items with IDs
+ */
+export function loadMovementContext(groupId = requireActiveGroupId()) {
+	return Promise.all([
+		getStockHistoryReviews(groupId),
+		getDocs(collection(db, 'groups', groupId, 'items'))
+	]).then(([reviews, items]) => ({
+		reviews,
+		items: items.docs.map((row) => ({ ...row.data(), id: row.id }))
+	}));
+}
+
+/**
+ * Read raw ledger rows and preprocess them. The row query and the context
+ * reads run side by side rather than one after the other.
+ * @param {string} groupId - Group to read
+ * @param {Date} startDate - Inclusive start
+ * @param {Date} endDate - Inclusive end
+ * @param {Promise<{ reviews: object[], items: object[] }>} context - From loadMovementContext
+ * @returns {Promise<Transaction[]>} Preprocessed movement rows, oldest first
+ */
+async function movementRows(groupId, startDate, endDate, context) {
 	const q = query(
-		transactionsRef,
+		collection(db, 'groups', groupId, 'transactions'),
 		where('timestamp', '>=', Timestamp.fromDate(startDate)),
 		where('timestamp', '<=', Timestamp.fromDate(endDate)),
 		orderBy('timestamp', 'asc')
 	);
-
-	const querySnapshot = await getDocs(q);
+	const [querySnapshot, { reviews, items }] = await Promise.all([getDocs(q), context]);
 	const rows = querySnapshot.docs.map((doc) => ({
 		id: doc.id,
 		...doc.data(),
 		event: doc.data().event,
 		timestamp: doc.data().timestamp.toDate()
 	}));
-	const [reviews, items] = await Promise.all([
-		getStockHistoryReviews(groupId),
-		getDocs(collection(db, 'groups', groupId, 'items'))
-	]);
-	return preprocessStockHistory(
-		annotateStockHistory(rows, reviews),
-		items.docs.map((row) => ({ ...row.data(), id: row.id }))
-	);
+	return preprocessStockHistory(annotateStockHistory(rows, reviews), items);
 }
 
 // Catalog data changes rarely, so cache the item count for the session. Guarded
@@ -396,6 +417,63 @@ export async function getAnalyticsForRange(startDate, endDate, { topMoversLimit 
 		topMovers: computeTopMovers(transactions, topMoversLimit),
 		summary: computeSummaryStats(transactions, totalItems)
 	};
+}
+
+// Seasons the Analytics page has read this session, keyed by account, group
+// and year so one scope's rows never show in another. Browser-only, like the
+// item count cache above. A settled season is served from here; a live one is
+// shown from here at once and read again in the background.
+/** @type {Map<string, Transaction[]>} */
+const seasonCache = new Map();
+
+/** @param {number} year @returns {string} Cache key for the signed-in account and active group. */
+function seasonKey(year) {
+	return `${auth?.currentUser?.uid ?? ''}:${requireActiveGroupId()}:${year}`;
+}
+
+/**
+ * Whether a season is over, with two days' grace for rows that sync late, so
+ * its rows will not change.
+ * @param {number} year - Season year
+ * @param {Date} [now] - Reference time
+ * @returns {boolean} True once the season can be served from the cache alone
+ */
+export function isSettledSeason(year, now = new Date()) {
+	const end = new Date(fairWindowForYear(year).end);
+	end.setDate(end.getDate() + 3);
+	return now >= end;
+}
+
+/**
+ * A season's movement rows read earlier this session, if any.
+ * @param {number} year - Season year
+ * @returns {Transaction[] | null} Cached rows, or null
+ */
+export function peekSeasonMovement(year) {
+	return (isBrowser && seasonCache.get(seasonKey(year))) || null;
+}
+
+/**
+ * Every movement row of one CNE season, read for the Analytics page, which
+ * slices it by range, day and item in the browser (analyticsOverview.js).
+ * The read runs a day past each end so Toronto-day bucketing loses nothing at
+ * the edges; rows outside the season's days are dropped by the page's slicing.
+ * Always reads Firestore, and keeps the result for peekSeasonMovement.
+ * @param {number} year - Season year
+ * @param {Promise<{ reviews: object[], items: object[] }>} [context] - Shared loadMovementContext result
+ * @returns {Promise<Transaction[]>} Preprocessed movement rows, oldest first
+ */
+export async function fetchSeasonMovement(year, context) {
+	const groupId = requireActiveGroupId();
+	const key = seasonKey(year);
+	const window = fairWindowForYear(year);
+	const start = new Date(window.start);
+	start.setDate(start.getDate() - 1);
+	const end = new Date(window.end);
+	end.setDate(end.getDate() + 2);
+	const rows = await movementRows(groupId, start, end, context ?? loadMovementContext(groupId));
+	if (isBrowser) seasonCache.set(key, rows);
+	return rows;
 }
 
 // ---------------------------------------------------------------------------

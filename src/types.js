@@ -127,6 +127,51 @@
  */
 
 /**
+ * One day of a CNE season (analyticsOverview.js).
+ * @typedef {object} SeasonDay
+ * @property {string} key - Local day key (YYYY-MM-DD)
+ * @property {Date} date - Local midnight
+ * @property {number} day - Day of the fair, from 1
+ */
+
+/**
+ * Movement totals for a set of ledger rows.
+ * @typedef {object} MovementTotals
+ * @property {number} records
+ * @property {number} added - Units added
+ * @property {number} removed - Units removed (positive)
+ * @property {number} net - added minus removed
+ * @property {number} itemsMoved - Distinct items with a row
+ * @property {number} created - Item-created rows
+ * @property {number} deleted - Item-deleted rows
+ */
+
+/**
+ * One season day's movement.
+ * @typedef {SeasonDay & { records: number, added: number, removed: number, net: number }} DayMovement
+ */
+
+/**
+ * Units moved through one storage location; `location` is null for rows with
+ * no recorded location.
+ * @typedef {object} StorageMovement
+ * @property {string | null} location
+ * @property {number} added
+ * @property {number} removed
+ */
+
+/**
+ * One item's movement over a range.
+ * @typedef {object} ItemMovement
+ * @property {string} itemId
+ * @property {string} itemName
+ * @property {number} records
+ * @property {number} added
+ * @property {number} removed
+ * @property {number} net
+ */
+
+/**
  * @typedef {object} TopMover
  * @property {string} itemId
  * @property {string} itemName
